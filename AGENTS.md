@@ -13,6 +13,7 @@ Read this before changing code. It lists what is easy to get wrong here; how thi
 
 * Never print, copy or commit `*inwxcreds.conf`. Careful with `cat exampleconf/*` and recursive `grep`: the ignored credential files are there, too.
 * Do not run phases against real domains, INWX or the LetsEncrypt production CA without being asked. Use `handler=mock` with its own `mockstore=` for DNS and pebble for ACME.
+* `test/livecycle/phase.sh` changes real DNS records, except for `check`. Start it only if the user asked for it.
 * Service handlers and the rspamd dkim handler call `sudo` (reload services, change owners). Put a stub `sudo` first in `PATH` when trying them out.
 
 ## Commands

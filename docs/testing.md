@@ -27,6 +27,20 @@ CDM_LIVE_STAGING=1 python -m unittest test.modules.complextests.test_certtlsa
 
 * rspamd handler tests need a real rspamd + sudo and fail on machines without them (they skip in CI) – check which class a failure belongs to before debugging
 
+## Live test cycle
+
+`test/livecycle/` runs the complete cycle against INWX and LetsEncrypt staging, e.g. before a release. It changes the records of the test domain and needs `test_inwxcreds.conf` in the repo root. For another domain change `testcycle.conf` and `check.py`.
+
+```bash
+cd test/livecycle
+./phase.sh update
+./phase.sh prepare
+./phase.sh rollover
+./phase.sh cleanup
+```
+
+After every phase the deployed files are compared with the DNS, the last line has to be `RESULT: ok`. A second cycle has to reuse the certificate and replace the DKIM key, a third one with `./phase.sh prepare renew` replaces both. `./phase.sh teardown` removes the test records. State, keys and logs are in `test/livecycle/run/`, which is ignored by git.
+
 ## Pebble end-to-end
 
 The pebble binary is looked up via `PEBBLE_BIN`, `PATH`, then `~/.local/bin/pebble`. Build it with:
