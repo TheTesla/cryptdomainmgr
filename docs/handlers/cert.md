@@ -46,7 +46,8 @@ email=you@example.org
 keysize=4096
 
 [cert:mycert]
-destination=/etc/ssl/example.org
+# deployed to /etc/ssl/cdm/<domain>/
+destination=/etc/ssl/cdm
 ```
 
 For LetsEncrypt staging add `ca=https://acme-staging-v02.api.letsencrypt.org/directory` to the `[cert]` section (see `exampleconf/example_acme.conf`).

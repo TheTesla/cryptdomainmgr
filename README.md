@@ -103,6 +103,7 @@ The full documentation lives in [`docs/`](docs/index.md) (built with MkDocs Mate
 * **[Architecture](docs/architecture.md)** – phase model, handler dispatch, fallbacks, state handling
 * **[Testing](docs/testing.md)** – offline suite, pebble e2e, live test gates
 * **[Releasing](docs/releasing.md)** – how to publish a new version
+* **[Notes for AI coding agents](AGENTS.md)** – pitfalls of this code base
 
 Example configurations: [exampleconf/](exampleconf/)
 
