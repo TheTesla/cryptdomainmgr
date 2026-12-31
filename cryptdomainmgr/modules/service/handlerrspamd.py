@@ -26,14 +26,9 @@ defaultConfig = {'depends': 'dkim', 'dkim': 'auto', 'reload': 'true',
                  'signingconftemplatefile': os.path.join(here, 'dkim_signing_template.conf')}
 
 
-def prepare(serviceConfig, serviceState, state):
-    serviceState.setOpStateDone()
-
-def rollover(serviceConfig, serviceState, state, config):
-    serviceState.setOpStateWaiting()
-    if not isReady(serviceConfig, state, 'dkim'):
-        return
-    serviceState.setOpStateRunning()
+def writeSigningConf(serviceConfig, state, config):
+    if 1 < len(serviceConfig['dkim']):
+        log.warn('the rspamd handler supports one dkim section only, using "{}"'.format(serviceConfig['dkim'][0]))
     dkimSecName = serviceConfig['dkim'][0]
     dkimState = state.getSubstate('dkim').getSubstate(dkimSecName)
     selector = dkimState.result['keyname']
@@ -49,6 +44,17 @@ def rollover(serviceConfig, serviceState, state, config):
     with open(serviceConfig['signingconfdestinationfile'], 'w') as f:
         f.write(confContent)
     log.info('  wrote {} (selector {})'.format(serviceConfig['signingconfdestinationfile'], selector))
+
+def prepare(serviceConfig, serviceState, state):
+    serviceState.setOpStateDone()
+
+def rollover(serviceConfig, serviceState, state, config):
+    serviceState.setOpStateWaiting()
+    if not isReady(serviceConfig, state, 'dkim'):
+        return
+    serviceState.setOpStateRunning()
+    if 0 < len(serviceConfig['dkim']):
+        writeSigningConf(serviceConfig, state, config)
 
     if 'true' == str(serviceConfig.get('reload', 'true')):
         log.info('  -> Rspamd reload')

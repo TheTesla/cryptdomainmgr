@@ -32,9 +32,14 @@ def interpreteValues(args):
         if 'staging' in [e.lstrip('-') for e in extraflags] and 'ca' not in content:
             certconfig[certSecName]['ca'] = STAGINGCA
         extraflags = [e for e in extraflags if 'staging' != e.lstrip('-')]
-    if 1 < len(handlerNames):
-        if 'letsencrypt' != handlerNames[1]:
-            certconfig[certSecName]['caa'] = ''
+    otherCA = 1 < len(handlerNames) and 'letsencrypt' != handlerNames[1]
+    otherCA = otherCA or 'letsencrypt.org' not in content.get('ca', 'letsencrypt.org')
+    if type(content['caa']) is str:
+        # explicit value, same syntax as the caa key of the domain section
+        caa = content['caa'].split(None, 2)
+        certconfig[certSecName]['caa'] = dict(zip(['flag', 'tag', 'url'], caa)) if 3 == len(caa) else ''
+    elif otherCA:
+        certconfig[certSecName]['caa'] = ''
     certconfig[certSecName]['extraflags'] = extraflags
 
 def interpreteConfig(cr, sh):

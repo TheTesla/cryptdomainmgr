@@ -63,6 +63,25 @@ def applyInheritance(config, moduleName=None):
 
     return {secName: resolve(secName, []) for secName in config}
 
+def activeSections(cr, module):
+    """Names of the sections of a module which are processed by the phases:
+    named sections with a handler, in the order of the config."""
+    sections = applyDefault(cr.getRawConfigOf(module, 'domain' == module), moduleName=module)
+    # these modules choose a handler if none is configured
+    hasDefaultHandler = module in ('cert', 'service')
+    return [name for name, content in sections.items()
+            if 'DEFAULT' != name and ('handler' in content or hasDefaultHandler)]
+
+
+def resolveAuto(cr, value, module):
+    """Section names of a comma separated reference to sections of a module,
+    auto stands for all sections processed by the phases."""
+    names = []
+    for name in value.replace(' ', '').split(','):
+        names.extend(activeSections(cr, module) if 'auto' == name else [name])
+    return [name for name in dict.fromkeys(names) if name not in ('', 'DEFAULT')]
+
+
 def getStateDir(config, section=None, handler=None):
     statedir = config['cdm']['DEFAULT']['statedir']
     statedir = os.path.join(statedir, 'modules')

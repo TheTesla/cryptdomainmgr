@@ -7,36 +7,20 @@
 #
 #######################################################################
 
-from cryptdomainmgr.modules.common.cdmconfighelper import processConfig
-from cryptdomainmgr.modules.common.cdmconfighelper import applyDefault
-from simpleloggerplus import simpleloggerplus as log
+from cryptdomainmgr.modules.common.cdmconfighelper import processConfig, resolveAuto
 
 
 # Default handling
 # DEFAULT section overwritten by handler default configuration overwr. by explicit configuration
 
-def resolveAuto(config, serviceConfig, depends):
-    if 'auto' in serviceConfig:
-        log.debug("This will never be called!")
-        if depends not in config:
-            return []
-        dependKeys = config[depends]
-        serviceConfig.extend(dependKeys)
-        serviceConfig = [e for e in serviceConfig if e != 'auto' if e != 'DEFAULT']
-    return serviceConfig
-
-
-def interpreteValues(args):
+def interpreteValues(cr, args):
+    serviceConfig = args['config'][args['secname']]
     depends = args['content']['depends'].replace(' ','').split(',')
-    args['config'][args['secname']]['depends'] = set(depends) if 0 < len(depends[0]) else {}
+    serviceConfig['depends'] = set(depends) if 0 < len(depends[0]) else {}
     for depend in depends:
         if depend in args['content']:
-            dpnd = resolveAuto(args['config'], args['content'][depend].replace(' ','').split(','), depend)
-            args['config'][args['secname']][depend] = dpnd
-            if 'requires' not in args['config'][args['secname']]:
-                args['config'][args['secname']]['requires'] = {}
-            args['config'][args['secname']]['requires'][depend] = set(dpnd)
-
+            serviceConfig[depend] = resolveAuto(cr, args['content'][depend], depend)
+            serviceConfig.setdefault('requires', {})[depend] = set(serviceConfig[depend])
 
 
 def readHandlerDefault(args):
@@ -56,8 +40,4 @@ def readHandlerDefault(args):
 
 
 def interpreteConfig(cr, sh):
-    return processConfig(cr, 'service', preOp=readHandlerDefault, postOp=interpreteValues, defaultConfig={'container': 'false', 'depends': ''})
-
-
-
-
+    return processConfig(cr, 'service', preOp=readHandlerDefault, postOp=lambda x: interpreteValues(cr, x), defaultConfig={'container': 'false', 'depends': ''})

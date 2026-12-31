@@ -9,54 +9,33 @@
 
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.modules.common.cdmconfighelper import getStateDir
+from cryptdomainmgr.modules.common.cdmphasehelper import loadHandler, pendingSections
 from cryptdomainmgr.modules.dkim.confighandler import DEFAULTKEEP
 
 def prepare(config, state):
-    subState = state.getSubstate('dkim')
-    for dkimSecName, dkimConfig in config['dkim'].items():
-        if 'DEFAULT' == dkimSecName:
-            continue
-        if 'handler' not in dkimConfig:
-            continue
-        dkimState = subState.getSubstate(dkimSecName)
-        if dkimState.isDone():
-            continue
-        log.info("Preparing DKIM key for dkim-section: \"{}\"".format(dkimSecName))
-        handlerNames = dkimConfig['handler'].split('/')
-        handler = __import__('cryptdomainmgr.modules.dkim.handler'+str(handlerNames[0]), fromlist=('cryptdomainmgr','modules','dkim'))
+    for dkimSecName, dkimConfig, dkimState in pendingSections(config, state, 'dkim'):
+        log.info('Preparing DKIM key for dkim-section: "{}"'.format(dkimSecName))
         statedir = getStateDir(config, 'dkim', dkimSecName)
-        handler.prepare(dkimConfig, dkimState, statedir)
+        loadHandler('dkim', dkimConfig).prepare(dkimConfig, dkimState, statedir)
+        makeSelectorUnique(dkimSecName, state.getSubstate('dkim'))
 
 def rollover(config, state):
-    subState = state.getSubstate('dkim')
-    for dkimSecName, dkimConfig in config['dkim'].items():
-        if 'DEFAULT' == dkimSecName:
-            continue
-        if 'handler' not in dkimConfig:
-            continue
-        dkimState = subState.getSubstate(dkimSecName)
-        if dkimState.isDone():
-            continue
-        log.info("Applying DKIM key for dkim-section: \"{}\"".format(dkimSecName))
-        handlerNames = dkimConfig['handler'].split('/')
-        handler = __import__('cryptdomainmgr.modules.dkim.handler'+str(handlerNames[0]), fromlist=('cryptdomainmgr','modules','dkim'))
-        handler.rollover(dkimConfig, dkimState)
+    for dkimSecName, dkimConfig, dkimState in pendingSections(config, state, 'dkim'):
+        log.info('Applying DKIM key for dkim-section: "{}"'.format(dkimSecName))
+        loadHandler('dkim', dkimConfig).rollover(dkimConfig, dkimState)
 
 def cleanup(config, state):
-    subState = state.getSubstate('dkim')
-    for dkimSecName, dkimConfig in config['dkim'].items():
-        if 'DEFAULT' == dkimSecName:
-            continue
-        if 'handler' not in dkimConfig:
-            continue
-        dkimState = subState.getSubstate(dkimSecName)
-        if dkimState.isDone():
-            continue
+    for dkimSecName, dkimConfig, dkimState in pendingSections(config, state, 'dkim'):
+        log.info('Cleanup DKIM key for dkim-section: "{}"'.format(dkimSecName))
         # read by the domain handlers when removing outdated records
         dkimState.registerConfig({'keep': dkimConfig.get('keep', DEFAULTKEEP)})
-        log.info("Cleanup DKIM key for dkim-section: \"{}\"".format(dkimSecName))
-        handlerNames = dkimConfig['handler'].split('/')
-        handler = __import__('cryptdomainmgr.modules.dkim.handler'+str(handlerNames[0]), fromlist=('cryptdomainmgr','modules','dkim'))
-        handler.cleanup(dkimConfig, dkimState)
+        loadHandler('dkim', dkimConfig).cleanup(dkimConfig, dkimState)
 
-
+def makeSelectorUnique(dkimSecName, dkimStates):
+    """Sections sharing a keybasename get the same selector
+    <keybasename>_<unixtime> if their keys are created within one second."""
+    result = dkimStates.getSubstate(dkimSecName).result
+    used = [s.result.get('keyname') for name, s in dkimStates.substate.items() if name != dkimSecName]
+    while result['keyname'] in used:
+        basename, timestamp = result['keyname'].rsplit('_', 1)
+        result['keyname'] = '{}_{}'.format(basename, int(timestamp) + 1)

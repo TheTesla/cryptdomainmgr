@@ -7,10 +7,15 @@
 #
 #######################################################################
 
+import contextlib
+import fcntl
+import importlib
+import os
 import time
 import traceback
 from cryptdomainmgr.cdmconfighandler import ConfigReader
 from cryptdomainmgr.cdmstatehandler import StateHandler
+from cryptdomainmgr.modules.common.cdmfilehelper import makeDir
 #from cryptdomainmgr.modules.common.cdmconfighelper import getStateDir
 from simpleloggerplus import simpleloggerplus as log
 
@@ -32,6 +37,17 @@ def getCurrentPhase(state, forcePhase='next'):
 # run() with explicit parameter to overwrite config
 # option to mix config files and config content in the priority list
 # INFO about config files and content read
+@contextlib.contextmanager
+def exclusiveRun(statedir):
+    """Refuse to run in parallel with another process using the statedir."""
+    makeDir(statedir)
+    with open(os.path.join(statedir, 'lock'), 'w') as lockfile:
+        try:
+            fcntl.flock(lockfile, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('another cryptdomainmgr run is using {}'.format(statedir)) from None
+        yield
+
 class ManagedDomain:
     def __init__(self):
         self.cr = ConfigReader()
@@ -52,15 +68,26 @@ class ManagedDomain:
         try:
             if confFile is not None or 0 < len(confContent):
                 self.readConfig(confFile, confContent)
-            self.sh.load()
-            self.sh.delete() # --next starts with prepare, if failed
-            self.sh.resetOpStateRecursive()
-            currentPhase = getCurrentPhase(self.sh, forcePhase)
-            log.info('Running phase: {}'.format(currentPhase))
-            runPhase(self.cr, self.sh, currentPhase)
-            nextphase = getNextPhase(currentPhase)
-            self.sh.registerResult({'nextphase': nextphase})
-            self.sh.save()
+            cdmConfig = self.sh.config['DEFAULT']
+            with exclusiveRun(cdmConfig['statedir']):
+                self.sh.load()
+                self.sh.resetOpStateRecursive()
+                currentPhase = getCurrentPhase(self.sh, forcePhase)
+                cdmState = self.sh.getSubstate('cdm')
+                if 'update' != currentPhase:
+                    remaining = cdmState.result.get('lastrun', 0) + int(cdmConfig.get('mininterval', 0)) - startTime
+                    if 0 < remaining:
+                        log.info('Skipping phase {}: mininterval not reached, {:.0f} s remaining'.format(currentPhase, remaining))
+                        return
+                log.info('Running phase: {}'.format(currentPhase))
+                runPhase(self.cr, self.sh, currentPhase)
+                if 'update' != currentPhase:
+                    cdmState.registerResult({'lastrun': int(time.time())})
+                nextphase = getNextPhase(currentPhase)
+                self.sh.registerResult({'nextphase': nextphase})
+                # only a successful phase changes the state file, so --next
+                # repeats a failed one
+                self.sh.save()
         except Exception:
             # failure summary with all debug information: exception with
             # traceback and the full state tree including results
@@ -78,13 +105,20 @@ class ManagedDomain:
 
 def runPhase(cr, sh, phase):
     sh.setOpStateRunning()
-    handler = {secName: __import__('cryptdomainmgr.modules.'+str(secName)+'.main', fromlist=('cryptdomainmgr','modules')) for secName in cr.sections}
-    for i in range(10):
-        for k, v in handler.items():
-            if not hasattr(v, phase):
-                continue
-            f = getattr(v, phase)
-            f(cr.config, sh)
+    modules = {secName: importlib.import_module('cryptdomainmgr.modules.{}.main'.format(secName)) for secName in cr.sections}
+    modules = {k: v for k, v in modules.items() if hasattr(v, phase)}
+    # repeat until no section makes progress anymore: a section may wait
+    # for the result of another one
+    before = None
+    while before != stateSummaryLines(sh):
+        before = stateSummaryLines(sh)
+        for module in modules.values():
+            getattr(module, phase)(cr.config, sh)
+    unfinished = ['{}/{}'.format(modName, secName) for modName in modules
+                  for secName, secState in sh.getSubstate(modName).substate.items()
+                  if secState.opstate in ('waiting', 'running')]
+    if 0 < len(unfinished):
+        raise RuntimeError('unfinished sections, maybe a referenced section does not exist: {}'.format(', '.join(unfinished)))
     sh.setOpStateDone()
 
 
@@ -106,8 +140,3 @@ def stateSummaryLines(sh, includeResults=False):
     for modName, modState in sh.substate.items():
         walk(modState, modName, 0)
     return lines
-
-
-
-
-

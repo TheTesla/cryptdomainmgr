@@ -7,7 +7,7 @@
 #
 #######################################################################
 
-from cryptdomainmgr.modules.common.cdmconfighelper import applyDefault
+from cryptdomainmgr.modules.common.cdmconfighelper import activeSections, applyDefault
 from simpleloggerplus import simpleloggerplus as log
 
 def filterEntries(content, rrType):
@@ -102,7 +102,7 @@ def list2rrType(rrType, entry, hasContent = True):
     elif 'spf' == rrType:
         return list2SPF(entry, hasContent)
     log.error('rrType not supported')
-    assert TypeError('rrType not supported')
+    raise TypeError('rrType not supported')
 
 def interpreteRR(content, rrType = 'mx', defaultList = ['*', '10'], keySplitPattern = '.', valueSplitPattern = ':'):
     x = filterEntries(content, rrType)
@@ -169,41 +169,40 @@ def interpreteSetRR(content, rrType, defaultList = ['*']):
     rrSet = {k: set([e for e in v if '' != e]) for k, v in rrList.items()}
     return rrSet
 
+def autoCertSections(cr):
+    """All cert sections except the ones used as inheritance group only."""
+    raw = cr.getRawConfigOf('cert')
+    parents = [p.strip().split(':')[-1] for c in raw.values() for p in c.get('inherit', '').split(',')]
+    return [name for name in activeSections(cr, 'cert') if name not in parents]
+
 def interpreteConfig(cr, sh):
     domainconfigOrig = cr.getRawConfigOf('domain', True)
     domainconfig = applyDefault(domainconfigOrig, moduleName='domain') # must be here because following section depends on default values
     for domain, content in domainconfig.items():
         for f in ['A', 'AAAA', 'DKIM', 'TLSA', 'MX', 'SRV', 'CAA', 'DMARC', 'SOA', 'SPF', 'Handler', 'Cert']:
             domainconfig[domain].update((globals()['interprete{}'.format(f)](content)))
-        certSections = set(cr.getRawConfigOf('cert').keys())
-        certEntry = set({})
-        certDoesNotExist = set({})
+        certNames = domainconfig[domain].get('cert', [])
+        if 'auto' in certNames:
+            certNames = [e for e in certNames if 'auto' != e] + autoCertSections(cr)
+        certSections = cr.getRawConfigOf('cert').keys()
+        for missing in set(certNames) - set(certSections):
+            log.warn("Section cert:{} referenced in domain:{} does not exist!".format(missing,domain))
+        certNames = [e for e in dict.fromkeys(certNames) if e in certSections]
         if 'cert' in domainconfig[domain]:
-            certEntry = set(domainconfig[domain]['cert'])
-            if 'auto' in certEntry:
-                certEntry = certEntry - 'auto' + certSections
-            certDoesNotExist = certEntry - certSections
-            for missing in certDoesNotExist:
-                log.warn("Section cert:{} referenced in domain:{} does not exist!".format(missing,domain))
-            domainconfig[domain]['cert'] = list(set(domainconfig[domain]['cert']) - certDoesNotExist)
-        addDKIMcont = set([e['content'] for e in domainconfig[domain]['dkimAggrAdd']])
-        dkimSections = set(cr.getRawConfigOf('dkim').keys())
-        dkimDoesNotExist = addDKIMcont - dkimSections
-        for missing in dkimDoesNotExist:
-            log.warn("Section dkim:{} referenced in domain:{} does not exist!".format(missing,domain))
-        for e in domainconfig[domain]['dkimAggrAdd']:
-            if e['content'] not in dkimDoesNotExist:
-                del e
+            domainconfig[domain]['cert'] = certNames
+        # entries with another value than auto do not publish a key
+        dkimNames = set([e['content'] for e in domainconfig[domain]['dkimAggrAdd'] if 'auto' == e.get('op')])
+        dkimDoesNotExist = dkimNames - set(cr.getRawConfigOf('dkim').keys())
+        if 0 < len(dkimDoesNotExist) and 'DEFAULT' != domain and 'handler' in domainconfig[domain]:
+            # there would never be a key to publish
+            raise ValueError('domain:{} references missing section(s) {}'.format(
+                domain, ', '.join('dkim:' + e for e in sorted(dkimDoesNotExist))))
         if 'requires' not in domainconfig[domain]:
             domainconfig[domain]['requires'] = {}
-        domainconfig[domain]['requires']['dkim'] = addDKIMcont - dkimDoesNotExist
-        domainconfig[domain]['requires']['cert'] = certEntry - certDoesNotExist
+        domainconfig[domain]['requires']['dkim'] = dkimNames - dkimDoesNotExist
+        domainconfig[domain]['requires']['cert'] = set(certNames)
 
 
     log.debug(domainconfig)
     cr.updateConfig({'domain': domainconfig})
     return domainconfig
-
-
-
-

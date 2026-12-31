@@ -7,7 +7,7 @@
 #
 #######################################################################
 
-from subprocess import check_output, CalledProcessError
+from subprocess import check_output
 from simpleloggerplus import simpleloggerplus as log
 
 def serviceAction(serviceName, action):
@@ -24,8 +24,7 @@ def serviceAction(serviceName, action):
             return check_output(('killall', serviceName, '-s', 'SIGHUP'))
         except Exception as e:
             log.error(e)
-    log.error("reload failed")
-    raise("reload failed")
+    raise RuntimeError('{} of {} failed'.format(action, serviceName))
 
 def reloadService(serviceName):
     return serviceAction(serviceName, 'reload')

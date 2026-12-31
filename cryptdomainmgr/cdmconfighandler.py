@@ -9,11 +9,12 @@
 
 import configparser
 import io
+import os
 from simpleloggerplus import simpleloggerplus as log
 
 class ConfigReader:
     def __init__(self):
-        self.cp = configparser.ConfigParser()
+        self.cp = configparser.ConfigParser(interpolation=None)
         self.filenameList = []
         self.contentList = []
         self.config = {}
@@ -40,8 +41,14 @@ class ConfigReader:
         self.filenameList.extend(filenames)
 
     def open(self):
-        self.cp = configparser.ConfigParser()
-        self.cp.read(self.filenameList)
+        # no interpolation: % is an ordinary character, e.g. in passwords
+        self.cp = configparser.ConfigParser(interpolation=None)
+        for filename in self.filenameList:
+            if os.path.isdir(filename):
+                log.warn('Ignoring directory {} in the list of config files'.format(filename))
+                continue
+            with open(filename) as f:
+                self.cp.read_file(f)
         for e in self.contentList:
             tmp = io.BytesIO(e.encode('utf8'))
             self.cp.read_file(io.TextIOWrapper(tmp))
@@ -53,13 +60,19 @@ class ConfigReader:
         self.config.update(config)
 
     def interprete(self, sh):
-        self.sections = getSections(self.cp)
+        self.sections = sorted(getSections(self.cp), key=modulePriority)
         log.info('Interpreting config sections')
         for secName in self.sections:
             log.info('  - {}'.format(secName))
             handler = __import__('cryptdomainmgr.modules.'+str(secName)+'.confighandler', fromlist=('cryptdomainmgr','modules'))
             handler.interpreteConfig(self, sh)
         log.debug(self.config)
+
+# a module may need results of the modules before it
+MODULEORDER = ['dhparam', 'cert', 'dkim', 'domain', 'service', 'cdm']
+
+def modulePriority(module):
+    return (MODULEORDER.index(module) if module in MODULEORDER else len(MODULEORDER), module)
 
 def getSections(config):
     return set([k.split(':')[0] for k, v in config.items() if k != 'DEFAULT'])

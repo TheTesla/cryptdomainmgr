@@ -12,6 +12,7 @@ import re
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.modules.common.cdmcertpull import CERTRESULTFILES, deployCertFiles
 from cryptdomainmgr.modules.common.cdmconfighelper import getStateDir
+from cryptdomainmgr.modules.common.cdmphasehelper import loadHandler, pendingSections
 
 def createDomainAccessTable(config, domains):
     domainAccessTable = {}
@@ -27,77 +28,41 @@ def getCertHandler(certConfig):
 
     Falls back to the acme handler when the configured handler does not
     exist (e.g. configurations for handlers removed from the project)."""
-    handlerNames = certConfig['handler'].split('/')
     try:
-        return __import__('cryptdomainmgr.modules.cert.handler' + str(handlerNames[0]),
-                          fromlist=('cryptdomainmgr', 'modules', 'cert'))
+        return loadHandler('cert', certConfig)
     except ImportError:
-        log.warn('cert handler "{}" not available, falling back to the acme handler'.format(handlerNames[0]))
+        log.warn('cert handler "{}" not available, falling back to the acme handler'.format(certConfig['handler']))
         certConfig['handler'] = 'acme'
-        return __import__('cryptdomainmgr.modules.cert.handleracme',
-                          fromlist=('cryptdomainmgr', 'modules', 'cert'))
+        return loadHandler('cert', certConfig)
 
 
-def prepare(config, state):
-    subState = state.getSubstate('cert')
-    for certSecName, certConfig in config['cert'].items():
-        if 'DEFAULT' == certSecName:
-            continue
-        if 'handler' not in certConfig:
-            continue
-        certState = subState.getSubstate(certSecName)
-        if certState.isDone():
-            continue
-        domains = [k for k,v in config['domain'].items() if 'cert' in v and certSecName in v['cert']]
+def pendingCerts(config, state):
+    """Yield (name, config, state, domains) of the cert sections to process.
+    Sections without a domain (e.g. inheritance groups) are done at once."""
+    for certSecName, certConfig, certState in pendingSections(config, state, 'cert'):
+        domains = [k for k, v in config.get('domain', {}).items() if 'DEFAULT' != k and certSecName in v.get('cert', [])]
         if 0 == len(domains):
-            # no domain references this section (e.g. an inheritance group
-            # section used only as an inherit= parent): nothing to issue
             certState.setOpStateDone()
             continue
+        yield certSecName, certConfig, certState, domains
+
+def prepare(config, state):
+    for certSecName, certConfig, certState, domains in pendingCerts(config, state):
         log.info('Create certificate for section "{}"'.format(certSecName))
         log.info('  -> {}'.format(', '.join(domains)))
         log.debug(certConfig)
         domainAccessTable = createDomainAccessTable(config, domains)
-        handler = getCertHandler(certConfig)
         statedir = getStateDir(config, 'cert', certSecName)
-        handler.prepare(certConfig, certState, statedir, domains, domainAccessTable)
+        getCertHandler(certConfig).prepare(certConfig, certState, statedir, domains, domainAccessTable)
 
 def rollover(config, state):
-    subState = state.getSubstate('cert')
-    for certSecName, certConfig in config['cert'].items():
-        if 'DEFAULT' == certSecName:
-            continue
-        if 'handler' not in certConfig:
-            continue
-        certState = subState.getSubstate(certSecName)
-        if certState.isDone():
-            continue
-        domains = [k for k,v in config['domain'].items() if 'cert' in v and certSecName in v['cert']]
-        if 0 == len(domains):
-            # inheritance group section without its own certificate: no
-            # result to deploy
-            certState.setOpStateDone()
-            continue
+    for certSecName, certConfig, certState, domains in pendingCerts(config, state):
         log.info('Apply certificate for section "{}"'.format(certSecName))
         copyCert(certConfig, certState)
         certState.setOpStateDone()
 
 def cleanup(config, state):
-    subState = state.getSubstate('cert')
-    for certSecName, certConfig in config['cert'].items():
-        if 'DEFAULT' == certSecName:
-            continue
-        if 'handler' not in certConfig:
-            continue
-        certState = subState.getSubstate(certSecName)
-        if certState.isDone():
-            continue
-        domains = [k for k,v in config['domain'].items() if 'cert' in v and certSecName in v['cert']]
-        if 0 == len(domains):
-            # inheritance group section without its own certificate: no
-            # result files to clean up
-            certState.setOpStateDone()
-            continue
+    for certSecName, certConfig, certState, domains in pendingCerts(config, state):
         log.info('Cleanup certificate for section "{}"'.format(certSecName))
         delOldCert(certConfig, certState)
         certState.setOpStateDone()

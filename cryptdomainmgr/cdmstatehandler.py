@@ -110,8 +110,13 @@ class StateHandler:
         if filename is None:
             filename = os.path.join(self.config['DEFAULT']['statedir'], 'state.json')
         makeDir(os.path.dirname(filename))
-        with open(filename, 'w') as jsonfile:
+        # replace the file at once, an interrupted save keeps the old state
+        tmpfilename = str(filename) + '.tmp'
+        with open(tmpfilename, 'w') as jsonfile:
             json.dump(self.toDict(), jsonfile)
+            jsonfile.flush()
+            os.fsync(jsonfile.fileno())
+        os.replace(tmpfilename, filename)
 
     def delete(self, filename=None):
         log.debug('deleting state file {}'.format(filename))
