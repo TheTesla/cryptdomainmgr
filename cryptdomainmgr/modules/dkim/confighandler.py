@@ -7,6 +7,8 @@
 #
 #######################################################################
 
+import re
+
 from cryptdomainmgr.modules.common.cdmconfighelper import processConfig
 
 
@@ -24,14 +26,27 @@ def readHandlerDefault(args):
 # number of published keys (current one included) left in DNS by cleanup
 DEFAULTKEEP = 2
 
+SECONDS = {'h': 3600, 'd': 86400, 'w': 7 * 86400}
+
+def parseKeep(keep):
+    """keep is a number of keys ("2") or the time a key is kept after it
+    was replaced ("36h", "14d", "2w"). Returns (number, seconds): with a
+    time, the number covers the current key only."""
+    m = re.fullmatch(r'([0-9]+)([hdw]?)', str(keep))
+    if m is None or 1 > int(m.group(1)):
+        raise ValueError('keep={}: must be a number of keys or a time like 36h, 14d or 2w, at least 1'.format(keep))
+    if m.group(2):
+        return 1, int(m.group(1)) * SECONDS[m.group(2)]
+    return int(m.group(1)), 0
+
 def interpreteValues(args):
     dkimConfig = args['config'][args['secname']]
     if 'keep' not in dkimConfig:
         return
-    keep = str(dkimConfig['keep'])
-    if not keep.isdecimal() or 1 > int(keep):
-        raise ValueError('[dkim:{}] keep={}: must be an integer >= 1'.format(args['secname'], keep))
-    dkimConfig['keep'] = int(keep)
+    try:
+        parseKeep(dkimConfig['keep'])
+    except ValueError as e:
+        raise ValueError('[dkim:{}] {}'.format(args['secname'], e)) from None
 
 def interpreteConfig(cr, sh):
     return processConfig(cr, 'dkim', preOp=readHandlerDefault, postOp=interpreteValues, defaultConfig={'keysize': 2048})

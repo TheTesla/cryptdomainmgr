@@ -12,6 +12,7 @@
 
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -20,6 +21,11 @@ from cryptdomainmgr.cdmcore import ManagedDomain
 from cryptdomainmgr.modules.domain.handlermock import mkDNSup
 
 DOMAIN = 'example.org'
+
+
+def keyFrom(days, offset=0):
+    """Selector of a key created the given number of days ago."""
+    return 'key_{}'.format(int(time.time()) - days * 86400 + offset)
 
 
 class TestDKIMCleanup(unittest.TestCase):
@@ -108,8 +114,47 @@ class TestDKIMCleanup(unittest.TestCase):
         new = self.cycle('dkim=auto:mydkim', {'mydkim': []})
         self.assertEqual({new['mydkim']}, self.published())
 
+    def testKeepTimeCountsFromTheReplacementOfAKey(self):
+        # replaced 20 days, 1 day and 0 days ago
+        k40, k20, k1 = keyFrom(40), keyFrom(20), keyFrom(1)
+        self.publish(k40, k20, k1)
+        new = self.cycle('dkim.mydkim=auto', {'mydkim': ['keep=14d']})
+        self.assertEqual({k20, k1, new['mydkim']}, self.published())
+
+    def testKeepTimeUnits(self):
+        k30, k10, k2 = keyFrom(30), keyFrom(10), keyFrom(2)
+        for value, kept in [('47h', set()), ('49h', {k10}), ('1d', set()), ('3d', {k10}), ('1w', {k10}), ('2w', {k10, k30})]:
+            with self.subTest(value):
+                if os.path.exists(self.store):
+                    os.remove(self.store)
+                self.publish(k30, k10, k2)
+                new = self.cycle('dkim.mydkim=auto', {'mydkim': ['keep=' + value]})
+                self.assertEqual(kept | {k2, new['mydkim']}, self.published())
+
+    def testKeepTimeOfSectionsSharingABasename(self):
+        # every renewal creates two keys, the second one does not replace
+        # the first one
+        old = [keyFrom(40), keyFrom(40, 1)]
+        previous = [keyFrom(20), keyFrom(20, 1)]
+        self.publish(*old, *previous)
+        new = self.cycle('dkim.a=auto\ndkim.b=auto', {
+            'a': ['keybasename=key', 'keep=14d'], 'b': ['keybasename=key', 'keep=14d']})
+        self.assertEqual({*previous, *new.values()}, self.published())
+
+    def testKeepTimeAndNumberSharingABasenameKeepTheLargerSet(self):
+        k40, k30, k20 = keyFrom(40), keyFrom(30), keyFrom(20)
+        self.publish(k40, k30, k20)
+        new = self.cycle('dkim.a=auto\ndkim.b=auto', {
+            'a': ['keybasename=key', 'keep=4'], 'b': ['keybasename=key', 'keep=1h']})
+        self.assertEqual({k40, k30, k20, *new.values()}, self.published())
+
+    def testDisabledSectionWithKeepTimeRemovesAllItsKeys(self):
+        self.publish('google', keyFrom(20), keyFrom(1))
+        self.cycle('dkim.mydkim=', {'mydkim': ['keep=14d']})
+        self.assertEqual({'google'}, self.published())
+
     def testInvalidKeepIsRejected(self):
-        for value in ['0', '-1', 'all']:
+        for value in ['0', '-1', 'all', '0d', '-1d', '14x', 'd', '1.5d']:
             with self.subTest(value):
                 cr = ConfigReader()
                 cr.setContentList(['[dkim:mydkim]\nhandler=openssl\nkeep=' + value])

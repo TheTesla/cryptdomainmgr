@@ -8,9 +8,12 @@
 #######################################################################
 
 import re
+import time
 from dnsuptools import dnsuptools
 from simpleloggerplus import simpleloggerplus as log
 from cryptography import x509
+
+from cryptdomainmgr.modules.dkim.confighandler import parseKeep
 
 
 def getAccessParams(domainConfig):
@@ -344,9 +347,11 @@ def getOutdatedSelectors(domainConfig, domainSecName, dnsup, state):
 
     Selectors are <keybasename>_<unixtime>. They do not tell which section
     created them, so sections sharing a keybasename share the sum of their
-    keep values. A section which is not published anymore keeps nothing."""
+    keep values and the longest keep time. A section which is not published
+    anymore keeps nothing."""
     added = set(e['content'] for e in domainConfig['dkimAggrAdd'] if 'auto' == e.get('op'))
     named = set(e['content'] for e in domainConfig['dkimAggrDel'] if 'content' in e)
+    # per keybasename: published sections, number and seconds to keep
     keep = {}
     cleanupBasenames = set()
     for dkimSec in added | named:
@@ -354,7 +359,11 @@ def getOutdatedSelectors(domainConfig, domainSecName, dnsup, state):
         if 'keyname' not in dkimState.result:
             continue
         basename = dkimState.result['keyname'].rsplit('_', 1)[0]
-        keep[basename] = keep.get(basename, 0) + (dkimState.config['keep'] if dkimSec in added else 0)
+        sections, number, seconds = keep.get(basename, (0, 0, 0))
+        if dkimSec in added:
+            secNumber, secSeconds = parseKeep(dkimState.config['keep'])
+            sections, number, seconds = sections + 1, number + secNumber, max(seconds, secSeconds)
+        keep[basename] = (sections, number, seconds)
         if dkimSec in named:
             cleanupBasenames.add(basename)
     published = set(e['keyname'] for e in dnsup.qryDKIM(domainSecName, {}))
@@ -362,7 +371,15 @@ def getOutdatedSelectors(domainConfig, domainSecName, dnsup, state):
     for basename in cleanupBasenames:
         matches = [re.fullmatch(re.escape(basename) + r'_(\d+)', s) for s in published]
         selectors = sorted((m for m in matches if m), key=lambda m: int(m.group(1)), reverse=True)
-        outdated.extend(m.group(0) for m in selectors[keep[basename]:])
+        sections, number, seconds = keep[basename]
+        for i, m in enumerate(selectors):
+            if i < number:
+                continue
+            # every renewal creates one key per section, so a key is
+            # replaced by the one as many places before it
+            if 0 < sections and time.time() - int(selectors[i - sections].group(1)) < seconds:
+                continue
+            outdated.append(m.group(0))
     return outdated
 
 def setDKIM(domainConfig, domainState, domainSecName, dnsup, state, add=True, delete=True):
