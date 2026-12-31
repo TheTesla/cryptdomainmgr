@@ -21,7 +21,19 @@ def readHandlerDefault(args):
         handler = __import__('cryptdomainmgr.modules.{}.handler{}'.format(str(args['module']), handlerNames[0]), fromlist=('cryptdomainmgr', 'modules', str(args['module'])))
         args['config'][args['secname']].update(handler.defaultConfig)
 
+# number of published keys (current one included) left in DNS by cleanup
+DEFAULTKEEP = 2
+
+def interpreteValues(args):
+    dkimConfig = args['config'][args['secname']]
+    if 'keep' not in dkimConfig:
+        return
+    keep = str(dkimConfig['keep'])
+    if not keep.isdecimal() or 1 > int(keep):
+        raise ValueError('[dkim:{}] keep={}: must be an integer >= 1'.format(args['secname'], keep))
+    dkimConfig['keep'] = int(keep)
+
 def interpreteConfig(cr, sh):
-    return processConfig(cr, 'dkim', preOp=readHandlerDefault, defaultConfig={'keysize': 2048})
+    return processConfig(cr, 'dkim', preOp=readHandlerDefault, postOp=interpreteValues, defaultConfig={'keysize': 2048})
 
 

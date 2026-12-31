@@ -38,7 +38,7 @@ Per domain section (`[domain:example.org]`):
 | `dmarc` | `dmarc.p=quarantine dmarc.rua=mailto:...` | DMARC policy record |
 | `caa` | `caa=0 issue letsencrypt.org` | CAA records |
 | `srv` | `srv._tcp=server:50:10:25` | SRV records |
-| `dkim.<name>` | `dkim.mydkim=auto` | publishes the public key of `[dkim:mydkim]` |
+| `dkim.<name>` | `dkim.mydkim=auto` | publishes the public key of `[dkim:mydkim]`, cleanup removes its [old keys](dkim.md#removal-of-old-keys) |
 | `tlsa.<proto>.<port>` | `tlsa.tcp.443=auto:3:1:1` | TLSA records derived from the referenced certificate (`auto` = computed from the live certificate) |
 | `cert` | `cert=mycert` | references `[cert:mycert]` for TLSA generation |
 | `acme` | managed automatically | dns-01 challenge tokens, written/removed by the cert handler |
