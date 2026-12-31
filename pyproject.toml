@@ -17,6 +17,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[tool.poetry.scripts]
+cryptdomainmgr = "cryptdomainmgr.__main__:main"
+
 [tool.poetry.dependencies]
 python = "^3.10"
 # pyopenssl is installed transitively via acme, the project code itself

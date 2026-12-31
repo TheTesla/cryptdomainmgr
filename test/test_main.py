@@ -7,11 +7,24 @@
 #
 #######################################################################
 
+import contextlib
+import io
 import unittest
+from unittest import mock
 import subprocess as sp
 
 
 class TestMain(unittest.TestCase):
+    def testMainFunctionIsUsableAsConsoleScript(self):
+        # entry point of the cryptdomainmgr command, see pyproject.toml
+        from cryptdomainmgr.__main__ import main
+        stdout = io.StringIO()
+        with mock.patch('sys.argv', ['cryptdomainmgr', '--help']), contextlib.redirect_stdout(stdout):
+            with self.assertRaises(SystemExit) as cm:
+                main()
+        self.assertEqual(0, cm.exception.code)
+        self.assertIn('usage: cryptdomainmgr', stdout.getvalue())
+
     def testMainHelp(self):
         stdout = sp.check_output("python3 -m cryptdomainmgr -h", shell=True)
         print(stdout[:5])

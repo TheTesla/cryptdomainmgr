@@ -11,7 +11,7 @@ import argparse
 import re
 from cryptdomainmgr.cdmcore import ManagedDomain
 
-if '__main__' == __name__:
+def main():
     parser = argparse.ArgumentParser(prog='cryptdomainmgr', description='Cryptdomainmgr handles interleaved certificate, tlsa, dkim renewal and domain update.')
     parser.add_argument('config_files', metavar='configfiles', type=str, nargs='*', default=[], help='list of configuration files')
     parser.add_argument('--next', dest='phase', action='store_const', const='next', help='Runs rollover if previous run was prepare or cleanup if rollover or prepare if cleanup/first run.') 
@@ -33,6 +33,5 @@ if '__main__' == __name__:
     mgr.run(args.config_files, args.phase, configcontent)
 
 
-
-
-
+if '__main__' == __name__:
+    main()
