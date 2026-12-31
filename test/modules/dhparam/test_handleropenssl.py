@@ -8,7 +8,6 @@
 #######################################################################
 
 import unittest
-import subprocess as sp
 import os
 from test.test_config import testdh, dhfile, INWXCREDSPRESENT, NOINWXCREDS
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd

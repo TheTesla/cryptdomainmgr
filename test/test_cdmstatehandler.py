@@ -57,7 +57,7 @@ class TestCDMstatehandler(unittest.TestCase):
 
     def testSubstate(self):
         sh = StateHandler()
-        ssh1 = sh.getSubstate("mysubstate_1")
+        sh.getSubstate("mysubstate_1")
         ssh2 = sh.getSubstate("mysubstate_2")
         sssh21 = ssh2.getSubstate("mysubstate_21")
         sssh22 = ssh2.getSubstate("mysubstate_22")

@@ -3,7 +3,7 @@
 import docker
 
 def kill(targetContainer, signal):
-    client = docker.DockerClient(base_url=dockersock)
+    client = docker.from_env()
     containerByName = {c.attrs['Name']: c for c in client.containers.list()}
     containerById = {c.id: c for c in client.containers.list()}
     if targetContainer in containerByName.keys():

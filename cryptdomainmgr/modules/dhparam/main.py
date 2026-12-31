@@ -39,7 +39,7 @@ def copyDH(dhparamConfig, dhparamState):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     log.info('  {} -> {}'.format(src, dest))
     try:
-        rv = check_output(('cp', '-rfLT', str(src), str(dest)))
+        check_output(('cp', '-rfLT', str(src), str(dest)))
     except CalledProcessError as e:
         log.error(e.output)
         raise(e)

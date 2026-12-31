@@ -25,8 +25,8 @@ def rollover(serviceConfig, serviceState, state):
     pullCerts(serviceConfig, state)
     log.info('  -> Postfix reload')
     try:
-        rv = check_output(('sudo', 'systemctl', 'start', 'postfix'))
-        rv = check_output(('sudo', 'systemctl', 'reload', 'postfix'))
+        check_output(('sudo', 'systemctl', 'start', 'postfix'))
+        check_output(('sudo', 'systemctl', 'reload', 'postfix'))
     except CalledProcessError as e:
         log.error(e.output)
         raise(e)

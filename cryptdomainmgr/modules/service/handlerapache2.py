@@ -25,8 +25,8 @@ def rollover(serviceConfig, serviceState, state):
     pullCerts(serviceConfig, state)
     log.info('  -> Apache2 reload')
     try:
-        rv = check_output(('sudo', 'systemctl', 'start', 'apache2'))
-        rv = check_output(('sudo', 'systemctl', 'reload', 'apache2'))
+        check_output(('sudo', 'systemctl', 'start', 'apache2'))
+        check_output(('sudo', 'systemctl', 'reload', 'apache2'))
     except CalledProcessError as e:
         log.error(e.output)
         raise(e)

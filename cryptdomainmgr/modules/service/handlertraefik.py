@@ -9,9 +9,7 @@
 
 import os
 from shutil import copyfile
-from subprocess import check_output, CalledProcessError
 from simpleloggerplus import simpleloggerplus as log
-from subprocess import check_output, CalledProcessError
 from cryptdomainmgr.modules.common.cdmstatehelper import isReady
 from cryptdomainmgr.modules.common.cdmfilehelper import copyPrivate, makeDir
 from cryptdomainmgr.modules.docker import dockerconfighelper as dch
@@ -54,7 +52,6 @@ def rollover(serviceConfig, serviceState, state):
     traefikConfigFilename = os.path.join(traefikProvidersFileDirectory,'files/configuration.toml')
     traefikCertDir = os.path.join(traefikProvidersFileDirectory,'certs')
     traefikProvidersFileDirectoryMount = os.path.normpath(destination) if 'auto' == serviceConfig['dirint'] else serviceConfig['dirint'] # '/configuration'
-    traefikConfigFilenameMount = os.path.join(traefikProvidersFileDirectoryMount,'files/configuration.toml')
     traefikCertDirMount = os.path.join(traefikProvidersFileDirectoryMount,'certs')
 
     log.info(" -> Volume: {}:{}".format(traefikProvidersFileDirectory, traefikProvidersFileDirectoryMount))

@@ -18,7 +18,7 @@ import re
 import shutil
 import base64
 from cryptography.hazmat.primitives import serialization
-from test.test_config import testdomain, tmpdir
+from test.test_config import testdomain
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd
 
 tmpdirDkim = "/tmp/test_cryptdomainmgr_dkim"

@@ -25,8 +25,8 @@ def rollover(serviceConfig, serviceState, state):
     pullCerts(serviceConfig, state)
     log.info('  -> Dovecot reload')
     try:
-        rv = check_output(('sudo', 'systemctl', 'start', 'dovecot'))
-        rv = check_output(('sudo', 'systemctl', 'reload', 'dovecot'))
+        check_output(('sudo', 'systemctl', 'start', 'dovecot'))
+        check_output(('sudo', 'systemctl', 'reload', 'dovecot'))
     except CalledProcessError as e:
         log.error(e.output)
         raise(e)
