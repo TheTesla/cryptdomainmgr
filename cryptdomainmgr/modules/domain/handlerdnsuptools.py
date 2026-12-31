@@ -18,16 +18,24 @@ from cryptdomainmgr.modules.dkim.confighandler import parseKeep
 
 def getAccessParams(domainConfig):
     if 'dnsuptools/inwx' == domainConfig['handler']:
-        return ['handler', 'user', 'passwd']
+        return ['handler', 'user', 'passwd'] + (['sharedsecret'] if 'sharedsecret' in domainConfig else [])
+
+def mkDNSup(domainConfig, domainSecName):
+    dnsup = dnsuptools.DNSUpTools()
+    dnsup.setHandler(domainConfig['handler'].split('/')[1])
+    dnsup.handler.setUserDict({'default': domainConfig['user'], domainSecName: domainConfig['user']})
+    dnsup.handler.setPasswdDict({'default': domainConfig['passwd'], domainSecName: domainConfig['passwd']})
+    if domainConfig.get('sharedsecret'):
+        # account with two-factor authentication
+        secret = domainConfig['sharedsecret'].replace(' ', '')
+        dnsup.handler.setSharedSecretDict({'default': secret, domainSecName: secret})
+    return dnsup
 
 def update(domainConfig, domainState, domainSecName):
     handlers = domainConfig['handler'].split('/')
     if 'dnsuptools' != handlers[0]:
         return
-    dnsup = dnsuptools.DNSUpTools()
-    dnsup.setHandler(handlers[1])
-    dnsup.handler.setUserDict({'default': domainConfig['user'], domainSecName: domainConfig['user']})
-    dnsup.handler.setPasswdDict({'default': domainConfig['passwd'], domainSecName: domainConfig['passwd']})
+    dnsup = mkDNSup(domainConfig, domainSecName)
     if 'acme' in domainConfig and domainConfig['acme']:
         # short TTL for acme challenge records: when multiple certificates
         # share one domain, resolvers would otherwise serve a cached old
@@ -55,10 +63,7 @@ def prepare(domainConfig, domainState, domainSecName, state):
     handlers = domainConfig['handler'].split('/')
     if 'dnsuptools' != handlers[0]:
         return
-    dnsup = dnsuptools.DNSUpTools()
-    dnsup.setHandler(handlers[1])
-    dnsup.handler.setUserDict({'default': domainConfig['user'], domainSecName: domainConfig['user']})
-    dnsup.handler.setPasswdDict({'default': domainConfig['passwd'], domainSecName: domainConfig['passwd']})
+    dnsup = mkDNSup(domainConfig, domainSecName)
 
 
     domainState.setOpStateWaiting()
@@ -89,10 +94,7 @@ def cleanup(domainConfig, domainState, domainSecName, state):
     handlers = domainConfig['handler'].split('/')
     if 'dnsuptools' != handlers[0]:
         return
-    dnsup = dnsuptools.DNSUpTools()
-    dnsup.setHandler(handlers[1])
-    dnsup.handler.setUserDict({'default': domainConfig['user'], domainSecName: domainConfig['user']})
-    dnsup.handler.setPasswdDict({'default': domainConfig['passwd'], domainSecName: domainConfig['passwd']})
+    dnsup = mkDNSup(domainConfig, domainSecName)
 
     domainState.setOpStateWaiting()
 

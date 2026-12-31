@@ -15,6 +15,21 @@ user=your-inwx-user
 passwd=your-inwx-password
 ```
 
+### Protect your INWX account
+
+These credentials allow changing your DNS records, so use a separate INWX sub-account with DNS permissions only and protect the main account with two-factor authentication (2FA).
+
+If the account used here has 2FA itself, add the shared secret. This is the text of the QR code shown when 2FA is activated:
+
+```ini
+[domain]
+user=your-inwx-user
+passwd=your-inwx-password
+sharedsecret=your-shared-secret
+```
+
+The secret replaces the second factor: whoever gets this file can log in. Without `sharedsecret` the login to an account with 2FA fails and the run stops with an error.
+
 !!! warning "TTL constraints"
     The INWX API accepts TTLs between 300 and 2764800 seconds. ACME challenge TXT records are written with TTL 300 for this reason.
 

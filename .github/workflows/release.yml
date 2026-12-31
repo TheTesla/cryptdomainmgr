@@ -32,6 +32,8 @@ jobs:
           fi
       - name: Build sdist and wheel
         run: poetry build
+      - name: Check that the packages contain no credentials
+        run: python .github/check_dist.py dist/*
       - name: Check that the wheel is installable
         run: |
           python -m venv /tmp/venv
