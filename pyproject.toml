@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "cryptdomainmgr"
-version = "0.2.8"
+version = "0.3.0"
 description = "Software managing certificate, dkim and domain updates automagically."
 authors = ["Stefan Helmert <stefan.helmert@t-online.de>"]
 license = "AGPL-3.0-only"
