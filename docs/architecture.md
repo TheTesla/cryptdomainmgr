@@ -17,11 +17,11 @@ Every run executes one phase over all modules. The phases implement the zero-dow
 
 Each module (`cert`, `dkim`, `domain`, `dhparam`, `service`) has:
 
-* `main.py` – phase entry, loops over the config sections of its module
+* `main.py` – phase entry, processes the sections returned by `pendingSections()`
 * `confighandler.py` – interprets raw ini sections into handler-ready dicts (applies `DEFAULT` sections and handler defaults)
 * `handler<name>.py` – one file per handler, selected via the `handler=<name>[/<ca>]` config key
 
-Handlers are resolved by dynamic import (`__import__('cryptdomainmgr.modules.<mod>.handler' + name)`). Adding a handler is a new file with `prepare`/`rollover`/`cleanup` (+ `update` for domain) and a `defaultConfig` dict – no registration anywhere.
+Handlers are resolved by dynamic import (`loadHandler()`). Adding a handler is a new file with `prepare`/`rollover`/`cleanup` (+ `update` for domain) and a `defaultConfig` dict – no registration anywhere.
 
 ### Fallbacks
 
@@ -31,7 +31,11 @@ When a configured handler does not exist (e.g. configurations for handlers remov
 
 The state machine (`cdmstatehandler.py`) tracks per-section operation states (`uninitialized → waiting → running → done`) recursively. Cross-module dependencies are expressed via `depends`/`requires` in the config and checked with `isReady()` – e.g. the opendkim service handler waits until its dkim section is done before writing the KeyTable.
 
+The modules run in the order dhparam, cert, dkim, domain, service, cdm and are repeated as long as sections make progress. If a section is still waiting then, the run fails.
+
 The state file (`<statedir>/state.json`) persists results (certificate file paths, DKIM selectors, key hashes) between phases.
+
+It is replaced atomically and only after a successful phase, so `--next` repeats a failed phase with the results of the previous ones. A lock file (`<statedir>/lock`) prevents parallel runs.
 
 ## Run summary
 

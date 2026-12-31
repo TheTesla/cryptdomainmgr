@@ -6,13 +6,15 @@ Common config keys:
 
 | key | default | description |
 |---|---|---|
-| `dkim` / `cert` | `auto` | references the `[dkim:<name>]` / `[cert:<name>]` section(s) to consume; also drives the `isReady` dependency |
+| `dkim` / `cert` | `auto` | references the `[dkim:<name>]` / `[cert:<name>]` section(s) to consume, `auto` for all; the service is reloaded after they are deployed |
 | `reload` | `true` | reload the service after config deployment; set `false` when the service runs on another host or in a container |
 | `certdestination` | – (disabled) | apache2/dovecot/postfix: pull the staged certificates of the referenced `cert=` sections into this directory at rollover (layout: `<certdestination>/<san>/`, same as the cert module deployment), before the reload |
 
+The opendkim handler serves all referenced dkim sections, the rspamd handler only one: set `dkim=` if there are several. Without any dkim section rspamd is only reloaded.
+
 ## opendkim
 
-Writes the [OpenDKIM](http://www.opendkim.org) KeyTable and SigningTable for **every domain whose domain section references the dkim section** and reloads opendkim.
+Writes the [OpenDKIM](http://www.opendkim.org) KeyTable and SigningTable for **every domain whose domain section references one of the dkim sections** and reloads opendkim.
 
 | key | default | description |
 |---|---|---|

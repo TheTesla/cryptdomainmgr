@@ -2,7 +2,6 @@
 
 * TLSA: generate tlsa records only for a specific certificate, if multiple certificates are given for domain by specifying cert name instead of auto for tlsa record
 * function for systemctl reload to be modular for other non systemd versions (and SIGHUP based service reload)
-* raise exceptions when error (servicehelper raises a string instead of an exception)
 * more docker automatism: cert labels
 * docker (SIGHUP based service reload)
   * rspamd
@@ -18,6 +17,9 @@
 
 # done (2026)
 
+* ~~raise exceptions when error~~ -> failed deployments, reloads and unfinished sections fail the run
+* ~~minimum phase interval~~ -> `[cdm] mininterval`
+* ~~renew certificates only if needed~~ -> `renewdays`, `keyrenew`
 * ~~multi-level config section inheritance~~ -> `inherit=` key, arbitrary levels, group sections skipped by phases
 * ~~run summary with failure debug output~~ -> compact summary on success, traceback + state tree on failure
 * ~~replace dehydrated by python based ACME framework~~ -> acme handler (certbot's acme library), dehydrated removed

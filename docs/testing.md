@@ -4,6 +4,7 @@ The test suite runs **offline by default** – no INWX access, no LetsEncrypt, n
 
 ```bash
 python -m unittest discover
+ruff check .
 ```
 
 ## Test layers

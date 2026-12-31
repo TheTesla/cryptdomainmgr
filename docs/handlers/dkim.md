@@ -30,7 +30,8 @@ Enable per domain section:
 
 ```ini
 [domain:example.org]
-dkim.mydkim=auto       # publishes the public key of [dkim:mydkim]
+# publishes the public key of [dkim:mydkim]
+dkim.mydkim=auto
 ```
 
 ### Removal of old keys
