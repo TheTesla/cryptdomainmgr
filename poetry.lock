@@ -477,19 +477,21 @@ wmi = ["wmi (>=1.5.1)"]
 
 [[package]]
 name = "dnsuptools"
-version = "0.0.25.post1"
+version = "0.0.26"
 description = "Library interfaces to dns service api for query, update, add, delete comfortably."
 optional = false
-python-versions = "*"
+python-versions = ">=3.11"
 files = [
-    {file = "dnsuptools-0.0.25.post1.tar.gz", hash = "sha256:47bb2ca1ec3017ae5b679c2b61daa960acf1e05e156f087f1ed2438e879da1ef"},
+    {file = "dnsuptools-0.0.26-py3-none-any.whl", hash = "sha256:9b744792d43495ca1aef19d6ce384b61aecde2d1464fdbe178aa793707838d6b"},
+    {file = "dnsuptools-0.0.26.tar.gz", hash = "sha256:61c0c8e3ef17bd7620b3584a5faed5fa41441d85bc419976fb2845b0d35a9e3d"},
 ]
 
 [package.dependencies]
-dnspython = "*"
-inwx-domrobot = "*"
+dnspython = ">=2.9.2"
+inwx-domrobot = ">=3.2"
 pycurl = "*"
-simpleloggerplus = "*"
+pyopenssl = "*"
+simpleloggerplus = ">=0.0.4.post5"
 
 [[package]]
 name = "docker"
@@ -1282,13 +1284,13 @@ files = [
 
 [[package]]
 name = "simpleloggerplus"
-version = "0.0.4.post5"
+version = "0.0.5"
 description = "A simple, easy to use logging tool"
 optional = false
-python-versions = "*"
+python-versions = ">=3.11"
 files = [
-    {file = "simpleloggerplus-0.0.4.post5-py3-none-any.whl", hash = "sha256:38682a1cc2fcdb9cb3f06611f2296dc2314f3830785ef76a19df07012a8d7e7c"},
-    {file = "simpleloggerplus-0.0.4.post5.tar.gz", hash = "sha256:7cb8a336418cddbe1743ec117fbe35555a17a394e9070695ee325ca22667de19"},
+    {file = "simpleloggerplus-0.0.5-py3-none-any.whl", hash = "sha256:28389dd07c8352f941e9e509f3646856c3475e97fe57950fae56788293e4737c"},
+    {file = "simpleloggerplus-0.0.5.tar.gz", hash = "sha256:12f2f8b4d2f0c6b46c795e16cd8b1ee207ea7b9002e7bc42937e6b6898d8d90b"},
 ]
 
 [[package]]
@@ -1386,4 +1388,4 @@ watchmedo = ["PyYAML (>=3.10)"]
 [metadata]
 lock-version = "2.0"
 python-versions = "^3.11"
-content-hash = "289af9ddba447053ed2f4dc9ead8bfe714256ef886ef10f4e0cb87249cd9c6a7"
+content-hash = "ca2417d9dddb354c4a9991ebdbd841d4fadb565836b10f5c3fd356efd0f30fc6"
