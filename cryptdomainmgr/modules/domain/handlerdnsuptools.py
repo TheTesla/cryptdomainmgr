@@ -180,7 +180,13 @@ def setACME(domainConfig, domainState, domainSecName, dnsup):
         return
     rrState.setOpStateRunning()
     if 'acme' in domainConfig:
-        dnsup.setACME(domainSecName, domainConfig['acme'])
+        tokens = domainConfig['acme']
+        if type(tokens) is str:
+            tokens = [tokens]
+        if 1 < len(tokens):
+            dnsup.setTXT('_acme-challenge.' + domainSecName, tokens)
+        else:
+            dnsup.setACME(domainSecName, tokens[0])
     rrState.setOpStateDone()
 
 def setSOA(domainConfig, domainState, domainSecName, dnsup):

@@ -13,6 +13,10 @@ import shutil
 def makeDir(dirname):
     os.makedirs(dirname, exist_ok=True)
 
+def domainDirName(domain):
+    """Directory name for the files of a domain, * is special in many tools."""
+    return '_wildcard' + domain[1:] if '*' == domain[:1] else domain
+
 def openPrivate(filename):
     """Open a file for (binary) writing which is accessible by its owner
     only. The mode is set before anything is written, also for a file which

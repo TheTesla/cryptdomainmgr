@@ -23,7 +23,7 @@ cert deployment (cert section destination). Enable with:
 import os
 import shutil
 from simpleloggerplus import simpleloggerplus as log
-from cryptdomainmgr.modules.common.cdmfilehelper import copyPrivate, makeDir
+from cryptdomainmgr.modules.common.cdmfilehelper import copyPrivate, domainDirName, makeDir
 
 CERTRESULTFILES = ['fullchainfile', 'chainfile', 'certfile', 'keyfile']
 
@@ -33,7 +33,7 @@ def deployCertFiles(certResult, destRoot):
     readable by its owner only. Returns the directories written."""
     written = []
     for name in certResult['san']:
-        dest = os.path.join(str(destRoot), name)
+        dest = os.path.join(str(destRoot), domainDirName(name))
         makeDir(dest)
         for k in CERTRESULTFILES:
             # the stable names are symlinks to timestamped files

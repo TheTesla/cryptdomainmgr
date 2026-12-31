@@ -16,52 +16,65 @@
 # dnsuptools/inwx or mock for tests). Combine with the pebble ACME test
 # server for fully local offline runs.
 
+import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
-import requests
 import josepy
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import NameOID
 from acme import client, messages, challenges, crypto_util, errors
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.cdmstatehandler import StateHandler
-from cryptdomainmgr.modules.common.cdmfilehelper import makeDir, openPrivate
+from cryptdomainmgr.modules.common.cdmfilehelper import domainDirName, makeDir, openPrivate
+from cryptdomainmgr.modules.common.cdmphasehelper import loadHandler
 
 defaultConfig = {'keysize': 4096}
 
+DEFAULTCA = 'https://acme-v02.api.letsencrypt.org/directory'
 ACME_RETRY_DEADLINE_SECONDS = 90
+# pauses before a rate limited request is repeated, about a day in total
+RATELIMIT_WAITS = (125, 625, 3125, 15625, 78125)
+FORCEFLAGS = ('x', 'force')
 
 
-def _loadOrCreateKey(keyFilename, keysize):
-    if os.path.isfile(keyFilename):
-        with open(keyFilename, 'rb') as f:
-            return serialization.load_pem_private_key(f.read(), password=None)
-    key = rsa.generate_private_key(public_exponent=65537, key_size=int(keysize))
-    pem = key.private_bytes(serialization.Encoding.PEM,
-                            serialization.PrivateFormat.PKCS8,
-                            serialization.NoEncryption())
-    fd = os.open(keyFilename, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, 'wb') as f:
-        f.write(pem)
-    return key
+def _privatePem(key):
+    return key.private_bytes(serialization.Encoding.PEM,
+                             serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption())
 
 
-def _updateDomainRecord(domainAccessTable, domain, token):
-    # publish the acme challenge token in-process: call the configured
+def _createKey(keysize):
+    return rsa.generate_private_key(public_exponent=65537, key_size=int(keysize))
+
+
+def _saveKey(keyFilename, key):
+    with openPrivate(keyFilename) as f:
+        f.write(_privatePem(key))
+
+
+def _loadKey(keyFilename):
+    if not os.path.isfile(keyFilename):
+        return None
+    with open(keyFilename, 'rb') as f:
+        return serialization.load_pem_private_key(f.read(), password=None)
+
+
+def _updateDomainRecord(domainAccessTable, domain, tokens):
+    # publish the acme challenge tokens in-process: call the configured
     # domain handler directly (same dispatch as domain/main.py) instead of
     # spawning a cryptdomainmgr subprocess - no credentials on the command
     # line and no shell involved
-    domainConfig = dict(domainAccessTable[domain])
-    handlerNames = domainConfig['handler'].split('/')
-    handler = __import__('cryptdomainmgr.modules.domain.handler{}'.format(handlerNames[0]),
-                         fromlist=('cryptdomainmgr', 'modules', 'domain'))
-    domainConfig['acme'] = token
-    handler.update(domainConfig, StateHandler(), domain)
+    if domain not in domainAccessTable:
+        # a wildcard is validated by a record of its base domain
+        domainConfig = dict(domainAccessTable['*.' + domain])
+    else:
+        domainConfig = dict(domainAccessTable[domain])
+    domainConfig['acme'] = tokens
+    loadHandler('domain', domainConfig).update(domainConfig, StateHandler(), domain)
 
 
 def _splitFullchain(fullchainPem):
@@ -70,119 +83,175 @@ def _splitFullchain(fullchainPem):
     return blocks[0], '\n'.join(blocks[1:])
 
 
+def _loadIssued(filename):
+    if not os.path.isfile(filename):
+        return None
+    with open(filename) as f:
+        return json.load(f)
+
+
+def _renewalReason(certConfig, issued, request):
+    """Why a new certificate is needed, None if the current one is reused."""
+    if [e for e in certConfig.get('extraflags', []) if e.lstrip('-') in FORCEFLAGS]:
+        return 'forced by extraflags'
+    if issued is None:
+        return 'no certificate yet'
+    if issued['request'] != request:
+        return 'domains, CA or key size changed'
+    if not all(os.path.isfile(issued['result'][k]) for k in ['certfile', 'fullchainfile', 'chainfile', 'keyfile']):
+        return 'certificate files are missing'
+    with open(issued['result']['certfile'], 'rb') as f:
+        cert = x509.load_pem_x509_certificate(f.read())
+    if 'renewdays' in certConfig:
+        renewBefore = timedelta(days=int(certConfig['renewdays']))
+    else:
+        renewBefore = (cert.not_valid_after_utc - cert.not_valid_before_utc) / 3
+    remaining = cert.not_valid_after_utc - datetime.now(timezone.utc)
+    if remaining < renewBefore:
+        return 'expires in {} days'.format(remaining.days)
+    log.info('Certificate is valid for {} days, it is renewed in the last {} days'.format(remaining.days, renewBefore.days))
+    return None
+
+
+def _retryRateLimited(request):
+    for wait in RATELIMIT_WAITS + (None,):
+        try:
+            return request()
+        except messages.Error as e:
+            if 'rateLimited' != e.code or wait is None:
+                raise
+            log.warn('Rate limit of the CA reached: {}'.format(e))
+            log.warn('  -> Retrying in {} s'.format(wait))
+            time.sleep(wait)
+
+
+def _connect(ca, email, accountKey, certConfig):
+    # requests also accepts a CA bundle path as verify_ssl value
+    net = client.ClientNetwork(accountKey, verify_ssl=certConfig.get('caroot', True))
+    directory = messages.Directory.from_json(net.get(ca).json())
+    acmeClient = client.ClientV2(directory, net=net)
+    try:
+        acmeClient.new_account(messages.NewRegistration.from_data(
+            email=email, terms_of_service_agreed=True))
+        log.info('Registered ACME account')
+    except errors.ConflictError as e:
+        # account key already registered, reuse the existing account
+        net.account = messages.RegistrationResource(uri=e.location)
+    return acmeClient
+
+
+def _order(acmeClient, jwk, csrPem, domainAccessTable, wait):
+    """Place an order and answer its dns-01 challenges."""
+    order = acmeClient.new_order(csrPem)
+    # the CA may have validated a domain recently, nothing to prove then
+    pending = [a for a in order.authorizations if messages.STATUS_VALID != a.body.status]
+    answers = []
+    tokens = {}
+    for authz in pending:
+        domain = authz.body.identifier.value
+        challs = [c for c in authz.body.challenges if isinstance(c.chall, challenges.DNS01)]
+        if 0 == len(challs):
+            raise RuntimeError('no dns-01 challenge offered for {}'.format(domain))
+        answers.append(challs[0])
+        # a domain and its wildcard share the record name
+        tokens.setdefault(domain, []).append(challs[0].chall.validation(jwk))
+    try:
+        for domain, values in tokens.items():
+            log.info('Publishing dns-01 challenge for {}'.format(domain))
+            _updateDomainRecord(domainAccessTable, domain, values)
+        if 0 < len(answers):
+            log.info('Waiting {} s for DNS propagation of the challenge records'.format(wait))
+            time.sleep(wait)
+        for challb in answers:
+            acmeClient.answer_challenge(challb, challb.chall.response(jwk))
+        return acmeClient.poll_and_finalize(
+            order, deadline=datetime.now() + timedelta(seconds=ACME_RETRY_DEADLINE_SECONDS))
+    finally:
+        for domain in tokens:
+            _updateDomainRecord(domainAccessTable, domain, '')
+
+
+def _issue(acmeClient, jwk, csrPem, domainAccessTable, waitsec):
+    # an invalid authorization invalidates the whole order: retry with a
+    # fresh one and the triple DNS propagation wait
+    for factor in (1, 3, 9, 27):
+        try:
+            return _order(acmeClient, jwk, csrPem, domainAccessTable, waitsec * factor)
+        except errors.ValidationError as e:
+            if 27 == factor:
+                raise
+            log.warn('dns-01 validation failed, maybe due to DNS caching interval: {}'.format(e))
+            log.warn('  -> Retrying with a longer propagation wait')
+
+
 def prepare(certConfig, certState, statedir, domainList, domainAccessTable):
     if 'acme' != certConfig['handler'].split('/')[0]:
         return
     if 0 == len(domainList):
         return
 
-    email = certConfig['email']
-    keysize = certConfig.get('keysize', 4096)
-    ca = certConfig.get('ca', 'https://acme-v02.api.letsencrypt.org/directory')
+    ca = certConfig.get('ca', DEFAULTCA)
+    keysize = int(certConfig.get('keysize', 4096))
+    certState.setOpStateRunning()
+
+    issuedFilename = os.path.join(statedir, 'issued.json')
+    issued = _loadIssued(issuedFilename)
+    request = {'ca': ca, 'keysize': keysize, 'domains': sorted(domainList)}
+    reason = _renewalReason(certConfig, issued, request)
+    if reason is None:
+        certState.registerResult(issued['result'])
+        certState.setOpStateDone()
+        return
+    log.info('Requesting a certificate: {}'.format(reason))
 
     accountdir = os.path.join(statedir, 'accounts')
     makeDir(accountdir)
-    accountKey = _loadOrCreateKey(os.path.join(accountdir, 'account.key'), 4096)
-    certKey = _loadOrCreateKey(os.path.join(statedir, 'cert.key'), keysize)
+    accountKeyFilename = os.path.join(accountdir, 'account.key')
+    accountKey = _loadKey(accountKeyFilename)
+    if accountKey is None:
+        accountKey = _createKey(4096)
+        _saveKey(accountKeyFilename, accountKey)
     jwk = josepy.JWKRSA(key=accountKey)
 
-    # requests also accepts a CA bundle path as verify_ssl value
-    verifySSL = certConfig['caroot'] if 'caroot' in certConfig else True
-    net = client.ClientNetwork(jwk, verify_ssl=verifySSL)
-    directory = messages.Directory.from_json(net.get(ca).json())
-    acmeClient = client.ClientV2(directory, net=net)
-    try:
-        acmeClient.new_account(messages.NewRegistration.from_data(
-            email=email, terms_of_service_agreed=True))
-    except errors.ConflictError as e:
-        # account key already registered, reuse the existing account
-        regr = messages.RegistrationResource(uri=e.location)
-        net.account = regr
-    log.info('Registered ACME account for {}'.format(', '.join(domainList)))
+    certKeyFilename = os.path.join(statedir, 'cert.key')
+    certKey = None
+    if 'false' == str(certConfig.get('keyrenew', 'true')).lower():
+        certKey = _loadKey(certKeyFilename)
+    if certKey is None or keysize != certKey.key_size:
+        certKey = _createKey(keysize)
+    csrPem = crypto_util.make_csr(_privatePem(certKey), domainList)
 
-    csrPem = crypto_util.make_csr(
-        certKey.private_bytes(serialization.Encoding.PEM,
-                              serialization.PrivateFormat.PKCS8,
-                              serialization.NoEncryption()), domainList)
-    certState.setOpStateRunning()
+    acmeClient = _connect(ca, certConfig['email'], jwk, certConfig)
+    finalized = _retryRateLimited(lambda: _issue(
+        acmeClient, jwk, csrPem, domainAccessTable, int(certConfig.get('waitsec', 9))))
 
-    # DNS propagation wait before answering the challenge, with the same
-    # exponential backoff strategy as the dehydrated handler (3^i seconds,
-    # retry with a fresh order because an invalid authorization invalidates
-    # the whole order). Configurable via the "waitsec" cert config key.
-    waitsec = int(certConfig.get('waitsec', 9))
-    order = None
-    finalized = None
-    i = 2
-    while True:
-        order = acmeClient.new_order(csrPem)
-        # publish the dns-01 tokens before answering the challenges
-        deployed = []
-        try:
-            for authz in order.authorizations:
-                domain = authz.body.identifier.value
-                for challb in authz.body.challenges:
-                    if not isinstance(challb.chall, challenges.DNS01):
-                        continue
-                    recordName = challb.chall.validation_domain_name(domain)
-                    token = challb.chall.validation(jwk)
-                    log.info('Publishing dns-01 challenge for {} ({} record)'.format(domain, recordName))
-                    _updateDomainRecord(domainAccessTable, domain, token)
-                    deployed.append(challb)
-            if 0 == len(deployed):
-                raise RuntimeError('no dns-01 challenge offered for {}'.format(', '.join(domainList)))
+    _saveKey(certKeyFilename, certKey)
+    result = _saveCert(os.path.join(statedir, 'certs', domainDirName(domainList[0])), finalized.fullchain_pem, certKey)
+    result.update({'domain': domainList[0], 'san': list(domainList)})
+    with open(issuedFilename, 'w') as f:
+        json.dump({'request': request, 'result': result}, f)
+    certState.registerResult(result)
+    certState.setOpStateDone()
 
-            try:
-                # first wait: waitsec (default 9 s), then x3 each retry
-                wts = waitsec * (3 ** (i - 2))
-                log.info('Waiting {} s for DNS propagation of the challenge records'.format(wts))
-                time.sleep(wts)
-                for challb in deployed:
-                    acmeClient.answer_challenge(challb, challb.chall.response(jwk))
-                finalized = acmeClient.poll_and_finalize(
-                    order, deadline=datetime.now() + timedelta(seconds=ACME_RETRY_DEADLINE_SECONDS))
-                break
-            except errors.ValidationError as e:
-                if 5 <= i:
-                    raise
-                i += 1
-                log.warn('dns-01 validation failed, maybe due to DNS caching interval: {}'.format(e))
-                log.warn('  -> Retrying with {} s propagation wait'.format(waitsec * (3 ** (i - 2))))
-        finally:
-            # clean up the challenge records of this attempt before retrying
-            if order is not None:
-                for authz in order.authorizations:
-                    domain = authz.body.identifier.value
-                    if any(isinstance(c.chall, challenges.DNS01) for c in authz.body.challenges):
-                        _updateDomainRecord(domainAccessTable, domain, '')
 
-    certdir = os.path.join(statedir, 'certs', domainList[0])
+def _saveCert(certdir, fullchainPem, certKey):
+    """Write timestamped files with stable symlink names, the symlinks are
+    resolved when the files are deployed."""
     makeDir(certdir)
-    certPem, chainPem = _splitFullchain(finalized.fullchain_pem)
+    certPem, chainPem = _splitFullchain(fullchainPem)
     timestamp = str(int(time.time()))
-    # dehydrated-style layout: timestamped files with stable symlink names,
-    # copyCert in cert/main.py resolves the symlinks for the rollover
-    filenames = {'certfile': 'cert.pem', 'fullchainfile': 'fullchain.pem',
-                 'chainfile': 'chain.pem', 'keyfile': 'privkey.pem'}
-    contents = {'cert.pem': certPem, 'fullchain.pem': finalized.fullchain_pem,
-                'chain.pem': chainPem,
-                'privkey.pem': certKey.private_bytes(serialization.Encoding.PEM,
-                                                     serialization.PrivateFormat.PKCS8,
-                                                     serialization.NoEncryption())}
-    for name, content in contents.items():
-        stem, ext = os.path.splitext(name)
-        timestampedName = '{}-{}{}'.format(stem, timestamp, ext)
+    result = {'timestamp': timestamp}
+    for resultKey, stem, content in [('certfile', 'cert', certPem.encode()),
+                                     ('fullchainfile', 'fullchain', fullchainPem.encode()),
+                                     ('chainfile', 'chain', chainPem.encode()),
+                                     ('keyfile', 'privkey', _privatePem(certKey))]:
+        timestampedName = '{}-{}.pem'.format(stem, timestamp)
         timestampedPath = os.path.join(certdir, timestampedName)
-        with openPrivate(timestampedPath) if 'privkey.pem' == name else open(timestampedPath, 'wb') as f:
-            f.write(content if isinstance(content, bytes) else content.encode())
-        linkPath = os.path.join(certdir, name)
-        if os.path.islink(linkPath) or os.path.exists(linkPath):
+        with openPrivate(timestampedPath) if 'keyfile' == resultKey else open(timestampedPath, 'wb') as f:
+            f.write(content)
+        linkPath = os.path.join(certdir, stem + '.pem')
+        if os.path.lexists(linkPath):
             os.remove(linkPath)
         os.symlink(timestampedName, linkPath)
-
-    if 'running' == certState.opstate:
-        certState.registerResult(dict({'domain': domainList[0],
-                                       'timestamp': timestamp,
-                                       'san': list(domainList)},
-                                      **{k: os.path.join(certdir, v) for k, v in filenames.items()}))
-    certState.setOpStateDone()
+        result[resultKey] = linkPath
+    return result

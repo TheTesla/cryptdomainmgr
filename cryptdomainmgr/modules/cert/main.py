@@ -12,6 +12,7 @@ import re
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.modules.common.cdmcertpull import CERTRESULTFILES, deployCertFiles
 from cryptdomainmgr.modules.common.cdmconfighelper import getStateDir
+from cryptdomainmgr.modules.common.cdmfilehelper import domainDirName
 from cryptdomainmgr.modules.common.cdmphasehelper import loadHandler, pendingSections
 
 def createDomainAccessTable(config, domains):
@@ -83,7 +84,7 @@ def delOldCert(certConfig, certState):
     outdated = re.compile(r'({})-\d+\.(pem|csr)'.format('|'.join(re.escape(e) for e in stems)))
     dirs = set(os.path.dirname(e) for e in preserve)
     if certConfig.get('destination'):
-        dirs.update(os.path.join(certConfig['destination'], san) for san in certState.result['san'])
+        dirs.update(os.path.join(certConfig['destination'], domainDirName(san)) for san in certState.result['san'])
     for directory in dirs:
         if not os.path.isdir(directory):
             continue
