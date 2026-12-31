@@ -14,7 +14,7 @@ Configure once and always stay up to date.
 
 ## Installation
 
-Python 3.10 or newer is required.
+Python 3.11 or newer is required.
 
 ```bash
 # system libraries needed by dnsuptools (pycurl) and acme

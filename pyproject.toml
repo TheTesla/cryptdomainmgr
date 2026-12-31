@@ -21,7 +21,7 @@ classifiers = [
 cryptdomainmgr = "cryptdomainmgr.__main__:main"
 
 [tool.poetry.dependencies]
-python = "^3.10"
+python = "^3.11"
 # minimum versions: the oldest ones the test suite passes with
 acme = ">=4.0"
 cryptography = ">=43.0"

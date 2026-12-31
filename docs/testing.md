@@ -42,4 +42,4 @@ The pebble fixture starts a per-test-run server on a free port with a self-signe
 
 ## CI
 
-GitHub Actions (`.github/workflows/tests.yml`): unittest matrix (3.10–3.13) and the pebble e2e job on every push. The `live-staging` job runs only on manual `workflow_dispatch` and only after the offline jobs passed.
+GitHub Actions (`.github/workflows/tests.yml`): unittest matrix (3.11–3.13) and the pebble e2e job on every push. The `live-staging` job runs only on manual `workflow_dispatch` and only after the offline jobs passed.
