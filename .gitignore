@@ -116,3 +116,4 @@ travis.log
 
 # mkdocs output
 site/
+test/livecycle/run/

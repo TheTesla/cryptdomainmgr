@@ -8,11 +8,10 @@
 #######################################################################
 
 import unittest
-import subprocess as sp
 import os
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization, hashes
-from test.test_config import testdomain, testns, tmpdir, testcertpath, testcertemail, INWXCREDSPRESENT, NOINWXCREDS, RUN_LIVE_STAGING, NOLIVESTAGING
+from test.test_config import testdomain, tmpdir, testcertpath, testcertemail, INWXCREDSPRESENT, NOINWXCREDS, RUN_LIVE_STAGING, NOLIVESTAGING
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd
 
 

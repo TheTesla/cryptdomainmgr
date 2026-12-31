@@ -11,7 +11,7 @@ Configure once and always stay up to date.
 
 ## Installation
 
-Python 3.10 or newer is required.
+Python 3.11 or newer is required.
 
 ```bash
 # system libraries needed by dnsuptools (pycurl) and acme
@@ -31,40 +31,66 @@ poetry build && pip install dist/cryptdomainmgr-*.whl
 
 ## Quickstart
 
-Create a config file (or pass it via `--config-content`), then run the phases in order:
+Create a config file, e.g. `cdm.conf` (comments need their own line):
 
 ```ini
 [cdm]
 statedir=/var/lib/cryptdomainmgr
+# do not start a phase earlier than 2 days after the previous one
+mininterval=172800
 
 [domain]
-handler=dnsuptools/inwx          # DNS provider: inwx credentials below
+# DNS provider, credentials see below
+handler=dnsuptools/inwx
 
 [domain:example.org]
-cert=mycert                      # this domain uses certificate section "mycert"
-tlsa.tcp.443=auto:3:1:1          # TLSA records derived automatically from the certificate
+# use the certificate section "mycert"
+cert=mycert
+# TLSA records are derived from the certificate
+tlsa.tcp.443=auto:3:1:1
 
 [cert]
 handler=acme
 email=you@example.org
 keysize=4096
-# ca=https://acme-staging-v02.api.letsencrypt.org/directory   # optional: staging
+# LetsEncrypt staging for tests:
+# ca=https://acme-staging-v02.api.letsencrypt.org/directory
 
 [cert:mycert]
-destination=/etc/ssl/example.org
+# deployed to /etc/ssl/cdm/example.org/
+destination=/etc/ssl/cdm
 ```
+
+and a separate file `inwxcreds.conf` for the DNS API credentials (`chmod 600 inwxcreds.conf`):
+
+```ini
+[domain]
+user=your-inwx-user
+passwd=your-inwx-password
+```
+
+Publish the static records (CAA, A/AAAA, ...) once and after changing them:
 
 ```bash
-# credentials for the DNS API ([domain] user/passwd)
-chmod 600 inwxcreds.conf         # format: [domain]\nuser=...\npasswd=...
-
-cryptdomainmgr --update  inwxcreds.conf   # first run: static records (CAA, A/AAAA, ...)
-cryptdomainmgr --prepare inwxcreds.conf   # create cert/keys, publish new TLSA/DKIM records
-cryptdomainmgr --rollover inwxcreds.conf  # deploy cert/keys to destinations
-cryptdomainmgr --cleanup inwxcreds.conf   # remove old records/files
+cryptdomainmgr --update cdm.conf inwxcreds.conf
 ```
 
-Typically the first three phases are run weekly (e.g. via cron/systemd timer); `--update` is only needed for the initial run or changed static records. `--next` continues with the phase following the last completed one.
+Then start the next phase regularly, e.g. daily by cron or a systemd timer:
+
+```bash
+cryptdomainmgr --next cdm.conf inwxcreds.conf
+```
+
+| phase | |
+|---|---|
+| `--prepare` | create certificate and keys, publish new TLSA/DKIM records |
+| `--rollover` | deploy certificate and keys, reload services |
+| `--cleanup` | remove old records and files |
+
+!!! warning "Wait between the phases"
+    Resolvers cache the old records. Do not run `--rollover` before the TTL of the records has expired after `--prepare`, and `--cleanup` not before mails signed with the old DKIM key are delivered. `mininterval` takes care of this: a phase started too early is skipped.
+
+Certificates are renewed in the last third of their lifetime, DKIM keys are replaced in every cycle.
 
 ## Where to go from here
 

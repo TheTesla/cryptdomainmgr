@@ -43,18 +43,12 @@ def copyDKIM(dkimConfig, dkimState):
     dest = os.path.join(dkimConfig['keylocation'], dkimConfig['keyname'])
     log.info('  {} -> {}'.format(src, dest))
     try:
-        rv = check_output(('mkdir', '-p', os.path.dirname(str(dest))))
-    except CalledProcessError as e:
-        log.error("Failed to create directory path for {}".format(str(dest)))
-    try:
-        rv = check_output(('sudo', 'cp', '-rfLT', str(src), str(dest)))
-    except CalledProcessError as e:
-        log.error("Failed to copy file")
-        log.error("  {} -> {}".format(str(src), str(dest)))
-    try:
-        rv = check_output(('sudo', 'chown', '_rspamd:_rspamd', str(dest)))
-    except CalledProcessError as e:
-        log.error("Failed to change ownership of {}".format(str(dest)))
+        check_output(('mkdir', '-p', os.path.dirname(str(dest))))
+        check_output(('sudo', 'cp', '-rfLT', str(src), str(dest)))
+        check_output(('sudo', 'chown', '_rspamd:_rspamd', str(dest)))
+    except CalledProcessError:
+        log.error('Failed to deploy the DKIM key to {}'.format(dest))
+        raise
 
 def createSelector(keybasename):
     return str(keybasename) + '_{:10d}'.format(int(time.time()))

@@ -36,11 +36,11 @@ Per domain section (`[domain:example.org]`):
 | `mx` | `mx=mx1.example.org:10` | MX records with priority |
 | `spf` | `spf=+mx,-ip4:0.1.2.3/24,~all` | SPF record |
 | `dmarc` | `dmarc.p=quarantine dmarc.rua=mailto:...` | DMARC policy record |
-| `caa` | `caa=0 issue letsencrypt.org` | CAA records |
+| `caa` | `caa=0 issue letsencrypt.org` | CAA records, `caa=auto` allows the CAs of the certificates of the domain |
 | `srv` | `srv._tcp=server:50:10:25` | SRV records |
-| `dkim.<name>` | `dkim.mydkim=auto` | publishes the public key of `[dkim:mydkim]` |
+| `dkim.<name>` | `dkim.mydkim=auto` | publishes the public key of `[dkim:mydkim]`, cleanup removes its [old keys](dkim.md#removal-of-old-keys) |
 | `tlsa.<proto>.<port>` | `tlsa.tcp.443=auto:3:1:1` | TLSA records derived from the referenced certificate (`auto` = computed from the live certificate) |
-| `cert` | `cert=mycert` | references `[cert:mycert]` for TLSA generation |
+| `cert` | `cert=mycert` | certificate(s) of the domain, comma separated, `auto` for all cert sections; also used for TLSA generation |
 | `acme` | managed automatically | dns-01 challenge tokens, written/removed by the cert handler |
 
 See [exampleconf/example_tlsa.conf](https://github.com/TheTesla/cryptdomainmgr/blob/master/exampleconf/example_tlsa.conf) for the full syntax of each type.

@@ -7,13 +7,11 @@
 #
 #######################################################################
 
-
 import time
 from cryptdomainmgr.modules.common.cdmstatehelper import isReady
 from simpleloggerplus import simpleloggerplus as log
 
 def postwait(config, state):
-    #print(config)
     subState = state.getSubstate('cdm')
     if subState.isDone():
         return
@@ -21,14 +19,15 @@ def postwait(config, state):
         cdmState = subState.getSubstate(cdmSecName)
         if cdmState.isDone():
             continue
+        cdmState.setOpStateWaiting()
         if not isReady(cdmConfig, state, ['dhparam', 'cert', 'domain', 'dkim',
                                          'service']):
-        #if not isReady(cdmConfig, state, ['cert']):
             return
         if 'postwait' in cdmConfig:
             T = cdmConfig['postwait']
             log.info('Wait {} s after run!'.format(T))
             time.sleep(int(T))
+        cdmState.setOpStateDone()
     subState.setOpStateDone()
 
 def prepare(config, state):
@@ -39,4 +38,3 @@ def rollover(config, state):
 
 def cleanup(config, state):
     postwait(config, state)
-

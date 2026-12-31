@@ -50,22 +50,19 @@ def rollover(serviceConfig, serviceState, state, config):
     if not isReady(serviceConfig, state, 'dkim'):
         return
     serviceState.setOpStateRunning()
-    dkimSecName = serviceConfig['dkim'][0]
-    dkimState = state.getSubstate('dkim').getSubstate(dkimSecName)
-    selector = dkimState.result['keyname']
-    # opendkim reads the key from the deployed location (keylocation/
-    # keyname from the dkim section config), not the staging path
-    dkimConfig = config['dkim'][dkimSecName]
-    keyfile = os.path.join(dkimConfig['keylocation'], dkimConfig['keyname'])
-
     keytableLines = []
     signingtableLines = []
-    for domain in getDKIMDomains(config, dkimSecName):
-        dkimDomain = '{}._domainkey.{}'.format(selector, domain)
-        keytableLines.append('{} {}:{}'.format(dkimDomain, domain, selector))
-        keytableLines[-1] += ':' + keyfile
-        signingtableLines.append('*@{} {}'.format(domain, dkimDomain))
-        log.info('  signing domain {} with selector {} (key {})'.format(domain, selector, keyfile))
+    for dkimSecName in serviceConfig['dkim']:
+        selector = state.getSubstate('dkim').getSubstate(dkimSecName).result['keyname']
+        # opendkim reads the key from the deployed location (keylocation/
+        # keyname from the dkim section config), not the staging path
+        dkimConfig = config['dkim'][dkimSecName]
+        keyfile = os.path.join(dkimConfig['keylocation'], dkimConfig['keyname'])
+        for domain in getDKIMDomains(config, dkimSecName):
+            dkimDomain = '{}._domainkey.{}'.format(selector, domain)
+            keytableLines.append('{} {}:{}:{}'.format(dkimDomain, domain, selector, keyfile))
+            signingtableLines.append('*@{} {}'.format(domain, dkimDomain))
+            log.info('  signing domain {} with selector {} (key {})'.format(domain, selector, keyfile))
 
     writeTable(serviceConfig['keytablefile'], keytableLines)
     writeTable(serviceConfig['signingtablefile'], signingtableLines)

@@ -131,7 +131,7 @@ class TestCertPebble(unittest.TestCase):
             "[cdm]", "statedir=" + tmpdir,
             "[domain]", "handler=mock", "mockstore=" + mockstore,
             "[domain:" + testdomain + "]"] + domainEntries + [
-            "[cert]", "handler=" + handler, "email=" + testcertemail, "keysize=4096",
+            "[cert]", "handler=" + handler, "email=" + testcertemail, "keysize=2048", "waitsec=1",
             "ca=" + self.acmeURL + "/dir", "caroot=" + self.caFile] + certEntries)
         return "python3 -m cryptdomainmgr --{} --config-content '{}' 2>&1".format(phase, content)
 
@@ -152,6 +152,9 @@ class TestCertPebble(unittest.TestCase):
                            ["cert=mycert", "tlsa.tcp.443=auto:3:1:1"], certSection))
         with self.subTest(subtestPrefix + ": check cert file is copied to destination"):
             self.assertTrue(os.path.isfile(os.path.join(dest, testdomain, certname)))
+        for keyFile in [os.path.join(os.path.dirname(certFile), "privkey.pem"), os.path.join(dest, testdomain, "privkey.pem")]:
+            with self.subTest(subtestPrefix + ": check private key is readable by the owner only", keyFile=keyFile):
+                self.assertEqual("0o600", oct(os.stat(keyFile).st_mode & 0o777))
 
         runCmd(self.cdmCmd(handler, "cleanup",
                            ["cert=mycert", "tlsa.tcp.443=auto:3:1:1"], certSection))
@@ -168,3 +171,36 @@ class TestCertPebble(unittest.TestCase):
 
     def testUnknownHandlerNameFallsBackToAcme(self):
         self.runHandler("nonexistenthandler", "fallback(nonexistenthandler)")
+
+    def certAndKey(self, name=testdomain):
+        directory = os.path.join(tmpdir, "modules", "cert", "mycert", "certs", name)
+        rv = []
+        for filename in ["cert.pem", "privkey.pem"]:
+            with open(os.path.join(directory, filename)) as f:
+                rv.append(f.read())
+        return rv
+
+    def testRenewal(self):
+        prepare = lambda *entries: runCmd(self.cdmCmd("acme", "prepare", ["cert=mycert"], ["[cert:mycert]"] + list(entries)))
+        prepare()
+        first = self.certAndKey()
+        prepare()
+        with self.subTest("a valid certificate is reused"):
+            self.assertEqual(first, self.certAndKey())
+        prepare("extraflags=-x")
+        second = self.certAndKey()
+        with self.subTest("forced renewal creates certificate and key"):
+            self.assertNotEqual(first[0], second[0])
+            self.assertNotEqual(first[1], second[1])
+        prepare("extraflags=-x", "keyrenew=false")
+        third = self.certAndKey()
+        with self.subTest("keyrenew=false keeps the key"):
+            self.assertNotEqual(second[0], third[0])
+            self.assertEqual(second[1], third[1])
+
+    def testWildcard(self):
+        dest = os.path.join(tmpdir, "ssl")
+        domains = ["cert=mycert", "[domain:*." + testdomain + "]", "cert=mycert"]
+        for phase in ["prepare", "rollover", "cleanup"]:
+            runCmd(self.cdmCmd("acme", phase, domains, ["[cert:mycert]", "destination=" + dest]))
+        self.assertEqual({testdomain, "_wildcard." + testdomain}, set(os.listdir(dest)))

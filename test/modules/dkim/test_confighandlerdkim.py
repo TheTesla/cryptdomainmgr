@@ -8,7 +8,6 @@
 #######################################################################
 
 import unittest
-import os
 
 from cryptdomainmgr.cdmconfighandler import ConfigReader
 

@@ -1,73 +1,42 @@
 #!/bin/bash
 
-
-echo "$1"
+# First run all phases at once, then repeat them forever.
+#
+# $1               config content for the repeated phases, e.g.
+#                  "[cdm]    postwait=172800"
+# CDM_PHASE_PAUSE  seconds to wait before each repeated phase, only used
+#                  if postwait is not configured (default: 2 days)
+# CDM_CONFIG_DIR   directory of the config files
 
 set -e
 
-cd /cryptdomainmgr
+CONFIG_DIR="${CDM_CONFIG_DIR:-/etc/cryptdomainmgr}"
+EXTRA=()
+if [ -n "$1" ]; then
+  EXTRA=(--config-content "$1")
+fi
 
-echo "                                        "
-echo "                                        "
-echo "    Running cryptdomainmgr UPDATE       "
-echo "----------------------------------------"
-echo "                                        "
+PAUSE="${CDM_PHASE_PAUSE:-172800}"
+if [[ "$1" == *postwait* ]] || grep -qsE '^[[:space:]]*postwait' "$CONFIG_DIR"/*; then
+  PAUSE=""
+fi
 
-python3 -m cryptdomainmgr --update /etc/cryptdomainmgr/*
-
-# dirty hack - --config-content or command in docker-compose may only contain
-#              postwait interval - first run without this configuration
-
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr PREPARE      "
+phase() {
+  echo
+  echo "    Running cryptdomainmgr ${1^^}"
   echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --prepare /etc/cryptdomainmgr/*
-  
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr ROLLOVER     "
-  echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --rollover /etc/cryptdomainmgr/*
-  
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr CLEANUP      "
-  echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --cleanup /etc/cryptdomainmgr/*
+  cryptdomainmgr "--$1" "$CONFIG_DIR"/* "${@:2}"
+}
 
-while [ True ]
-do
-
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr PREPARE      "
-  echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --prepare /etc/cryptdomainmgr/* --config-content "$1"
-  
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr ROLLOVER     "
-  echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --rollover /etc/cryptdomainmgr/* --config-content "$1"
-  
-  echo "                                        "
-  echo "                                        "
-  echo "    Running cryptdomainmgr CLEANUP      "
-  echo "----------------------------------------"
-  echo "                                        "
-  
-  python3 -m cryptdomainmgr --cleanup /etc/cryptdomainmgr/* --config-content "$1"
-
+for p in update prepare rollover cleanup; do
+  phase "$p"
 done
 
+while true; do
+  for p in prepare rollover cleanup; do
+    if [ -n "$PAUSE" ]; then
+      sleep "$PAUSE"
+    fi
+    phase "$p" "${EXTRA[@]}"
+  done
+done

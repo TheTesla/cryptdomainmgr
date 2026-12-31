@@ -3,17 +3,29 @@ name: tests
 on:
   push:
   pull_request:
+  # called by the release workflow
+  workflow_call:
   # the live-staging job below only runs on manual dispatch and needs
   # the repository secret CDM_INWX_CREDS (content of test_inwxcreds.conf)
   workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+
   unittests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     name: unittests (${{ matrix.python-version }})
     steps:
       - uses: actions/checkout@v4

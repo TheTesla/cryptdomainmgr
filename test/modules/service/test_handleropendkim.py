@@ -67,6 +67,8 @@ class TestServiceHandlerOpendkim(unittest.TestCase):
         expectedP = base64.b64encode(key.public_key().public_bytes(
             serialization.Encoding.DER,
             serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+        with self.subTest("check the deployed key is the published one"):
+            self.assertIn("p=" + expectedP, stdout)
 
         with open(keytableFile) as f:
             keytable = f.read()

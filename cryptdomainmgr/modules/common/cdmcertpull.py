@@ -23,9 +23,29 @@ cert deployment (cert section destination). Enable with:
 import os
 import shutil
 from simpleloggerplus import simpleloggerplus as log
-from cryptdomainmgr.modules.common.cdmfilehelper import makeDir
+from cryptdomainmgr.modules.common.cdmfilehelper import copyPrivate, domainDirName, makeDir
 
 CERTRESULTFILES = ['fullchainfile', 'chainfile', 'certfile', 'keyfile']
+
+
+def deployCertFiles(certResult, destRoot):
+    """Copy the staged cert files into destRoot/<san>/, the private key
+    readable by its owner only. Returns the directories written."""
+    written = []
+    for name in certResult['san']:
+        dest = os.path.join(str(destRoot), domainDirName(name))
+        makeDir(dest)
+        for k in CERTRESULTFILES:
+            # the stable names are symlinks to timestamped files
+            src = os.path.realpath(certResult[k])
+            destFile = os.path.join(dest, os.path.basename(certResult[k]))
+            if 'keyfile' == k:
+                copyPrivate(src, destFile)
+            else:
+                shutil.copy2(src, destFile)
+            log.info('  {} -> {}'.format(src, destFile))
+        written.append(dest)
+    return written
 
 
 def pullCerts(serviceConfig, state):
@@ -47,12 +67,5 @@ def pullCerts(serviceConfig, state):
         if 0 == len(result):
             log.warn('cert section "{}" has no result, skipping cert pull'.format(certName))
             continue
-        for name in result['san']:
-            dest = os.path.join(str(destRoot), name)
-            makeDir(str(dest))
-            for k in CERTRESULTFILES:
-                src = os.path.join(os.path.dirname(result[k]), os.readlink(result[k]))
-                shutil.copy2(src, os.path.join(dest, os.path.basename(result[k])))
-                log.info('  {} -> {}'.format(src, os.path.join(dest, os.path.basename(result[k]))))
-            copied.append(dest)
+        copied.extend(deployCertFiles(result, destRoot))
     return copied

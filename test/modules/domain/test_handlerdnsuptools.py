@@ -8,8 +8,7 @@
 #######################################################################
 
 import unittest
-import subprocess as sp
-from test.test_config import testdomain, testns, INWXCREDSPRESENT, NOINWXCREDS
+from test.test_config import testdomain, INWXCREDSPRESENT, NOINWXCREDS
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd
 
 

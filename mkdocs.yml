@@ -28,6 +28,7 @@ nav:
   - Configuration: config.md
   - Architecture: architecture.md
   - Testing: testing.md
+  - Releasing: releasing.md
 
 markdown_extensions:
   - admonition

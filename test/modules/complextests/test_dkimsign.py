@@ -9,10 +9,8 @@
 
 import re
 import unittest
-import subprocess as sp
 import os
-from test.test_config import testdomain, testns, tmpdir, testcertpath, testcertemail, INWXCREDSPRESENT, NOINWXCREDS
-from cryptography.hazmat.primitives import serialization
+from test.test_config import testdomain, tmpdir, INWXCREDSPRESENT, NOINWXCREDS
 import getpass
 import time
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd
@@ -54,7 +52,7 @@ class TestDKIMemailSigning(unittest.TestCase):
 
 
 
-        stdout = runCmd("python3 -m cryptdomainmgr --rollover \
+        runCmd("python3 -m cryptdomainmgr --rollover \
                                  test_inwxcreds.conf --config-content \
         '\
         [cdm] \
@@ -81,7 +79,7 @@ class TestDKIMemailSigning(unittest.TestCase):
 
         username = getpass.getuser()
 
-        stdout = runCmd("sendmail {}@localhost <<EOF\nsubject: test\ncdmtestrspamd\n\n.\n\nEOF\n 2>&1".format(username))
+        runCmd("sendmail {}@localhost <<EOF\nsubject: test\ncdmtestrspamd\n\n.\n\nEOF\n 2>&1".format(username))
 
 
         time.sleep(10) # wait until email is received by the mailbox

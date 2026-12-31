@@ -17,23 +17,29 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[tool.poetry.scripts]
+cryptdomainmgr = "cryptdomainmgr.__main__:main"
+
 [tool.poetry.dependencies]
-python = "^3.10"
-# pyopenssl is installed transitively via acme, the project code itself
-# only uses cryptography
-dnsuptools = "*"
-jinja2 = "*"
-simpleloggerplus = "*"
-parse = "*"
-docker = "*"
-gitpython = "*"
-cryptography = "*"
-acme = "*"
+python = "^3.11"
+# minimum versions: the oldest ones the test suite passes with
+acme = ">=4.0"
+cryptography = ">=43.0"
+dnsuptools = ">=0.0.25.post1"
+docker = ">=7.0"
+jinja2 = ">=3.1"
+josepy = ">=2.0"
+simpleloggerplus = ">=0.0.4.post5"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "*"
+ruff = "*"
 mkdocs-material = "*"
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.ruff.lint]
+# errors only (pyflakes, syntax), no style rules
+select = ["E9", "F"]

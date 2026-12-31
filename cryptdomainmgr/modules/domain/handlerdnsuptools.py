@@ -7,9 +7,13 @@
 #
 #######################################################################
 
+import re
+import time
 from dnsuptools import dnsuptools
 from simpleloggerplus import simpleloggerplus as log
 from cryptography import x509
+
+from cryptdomainmgr.modules.dkim.confighandler import parseKeep
 
 
 def getAccessParams(domainConfig):
@@ -179,7 +183,13 @@ def setACME(domainConfig, domainState, domainSecName, dnsup):
         return
     rrState.setOpStateRunning()
     if 'acme' in domainConfig:
-        dnsup.setACME(domainSecName, domainConfig['acme'])
+        tokens = domainConfig['acme']
+        if type(tokens) is str:
+            tokens = [tokens]
+        if 1 < len(tokens):
+            dnsup.setTXT('_acme-challenge.' + domainSecName, tokens)
+        else:
+            dnsup.setACME(domainSecName, tokens[0])
     rrState.setOpStateDone()
 
 def setSOA(domainConfig, domainState, domainSecName, dnsup):
@@ -331,6 +341,47 @@ def addDKIM(domainConfig, domainState, domainSecName, dnsup, state):
 def delDKIM(domainConfig, domainState, domainSecName, dnsup, state):
     return setDKIM(domainConfig, domainState, domainSecName, dnsup, state, add=False, delete=True)
 
+def getOutdatedSelectors(domainConfig, domainSecName, dnsup, state):
+    """Published selectors of the dkim sections referenced by name
+    (dkim.<name>=...), without the newest ones to keep.
+
+    Selectors are <keybasename>_<unixtime>. They do not tell which section
+    created them, so sections sharing a keybasename share the sum of their
+    keep values and the longest keep time. A section which is not published
+    anymore keeps nothing."""
+    added = set(e['content'] for e in domainConfig['dkimAggrAdd'] if 'auto' == e.get('op'))
+    named = set(e['content'] for e in domainConfig['dkimAggrDel'] if 'content' in e)
+    # per keybasename: published sections, number and seconds to keep
+    keep = {}
+    cleanupBasenames = set()
+    for dkimSec in added | named:
+        dkimState = state.getSubstate('dkim').getSubstate(dkimSec)
+        if 'keyname' not in dkimState.result:
+            continue
+        basename = dkimState.result['keyname'].rsplit('_', 1)[0]
+        sections, number, seconds = keep.get(basename, (0, 0, 0))
+        if dkimSec in added:
+            secNumber, secSeconds = parseKeep(dkimState.config['keep'])
+            sections, number, seconds = sections + 1, number + secNumber, max(seconds, secSeconds)
+        keep[basename] = (sections, number, seconds)
+        if dkimSec in named:
+            cleanupBasenames.add(basename)
+    published = set(e['keyname'] for e in dnsup.qryDKIM(domainSecName, {}))
+    outdated = []
+    for basename in cleanupBasenames:
+        matches = [re.fullmatch(re.escape(basename) + r'_(\d+)', s) for s in published]
+        selectors = sorted((m for m in matches if m), key=lambda m: int(m.group(1)), reverse=True)
+        sections, number, seconds = keep[basename]
+        for i, m in enumerate(selectors):
+            if i < number:
+                continue
+            # every renewal creates one key per section, so a key is
+            # replaced by the one as many places before it
+            if 0 < sections and time.time() - int(selectors[i - sections].group(1)) < seconds:
+                continue
+            outdated.append(m.group(0))
+    return outdated
+
 def setDKIM(domainConfig, domainState, domainSecName, dnsup, state, add=True, delete=True):
     rrState = domainState.getSubstate('adddkim')
     if rrState.isDone():
@@ -345,7 +396,10 @@ def setDKIM(domainConfig, domainState, domainSecName, dnsup, state, add=True, de
         if add is True:
             dnsup.addDKIM(domainSecName, dkimAdd)
         if delete is True:
-            dkimDel = [{k: v for k, v in getDKIMkeys(state, e['content']).items() if k in ['v', 'k', 'p', 'keyname']} if 'content' in e else {} for e in domainConfig['dkimAggrDel']]
+            # entries without a section name (dkim=auto:<name>) match every
+            # DKIM record of the domain
+            dkimDel = [{} for e in domainConfig['dkimAggrDel'] if 'content' not in e]
+            dkimDel.extend({'keyname': s} for s in getOutdatedSelectors(domainConfig, domainSecName, dnsup, state))
             dnsup.delDKIM(domainSecName, dkimDel, dkimAdd)
     rrState.setOpStateDone()
     return True
