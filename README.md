@@ -6,7 +6,7 @@
 Automate all your cryptographic needs!
 
 * Automatic certificate renewal via ACME (LetsEncrypt or any ACMEv2 CA)
-* DKIM key rotation with rspamd or OpenDKIM
+* DKIM key rotation with rspamd, OpenDKIM or mailcow
 * Automatic DNS record updates (TLSA, DKIM, CAA, DMARC, SPF, A/AAAA, MX, SRV, ...)
 * Zero downtime: a **prepare → rollover → cleanup** phase model keeps old records valid while new ones propagate
 
@@ -98,7 +98,7 @@ Certificates are renewed in the last third of their lifetime, DKIM keys are repl
 
 The full documentation lives in [`docs/`](docs/index.md) (built with MkDocs Material, deployed via GitHub Pages):
 
-* **[Handler reference](docs/handlers/cert.md)** – certificate (ACME), DKIM key handlers, signing services (OpenDKIM/rspamd), DNS handlers with all config keys
+* **[Handler reference](docs/handlers/cert.md)** – certificate (ACME), DKIM key handlers, signing services (OpenDKIM/rspamd/mailcow), DNS handlers with all config keys
 * **[Configuration](docs/config.md)** – config sources, priority, cross references, credentials
 * **[Architecture](docs/architecture.md)** – phase model, handler dispatch, fallbacks, state handling
 * **[Testing](docs/testing.md)** – offline suite, pebble e2e, live test gates

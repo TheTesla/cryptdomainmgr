@@ -14,6 +14,7 @@ ruff check .
 | unit tests | config interpretation, state machine, phase logic | none |
 | pebble e2e (`test/modules/cert/test_cert_pebble.py`) | full ACME flow for the acme handler incl. TLSA hash assertions, run against the local [pebble](https://github.com/letsencrypt/pebble) ACME server | none (pebble binary needed) |
 | opendkim/rspamd-conf e2e | dkim key generation + service config rendering, with the mock DNS handler | none |
+| mailcow | certificate deployment and DKIM import with an imitated API and mocked docker, mailcow itself is not tested | none |
 | live integration tests | real INWX API and LetsEncrypt staging | INWX + LetsEncrypt |
 
 ## Skip gates

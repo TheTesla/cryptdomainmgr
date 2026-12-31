@@ -10,6 +10,21 @@
 from subprocess import check_output
 from simpleloggerplus import simpleloggerplus as log
 
+def getDKIMDomains(config, dkimSecName):
+    """Domains whose dkim section references dkimSecName, resolved from
+    the domain sections (dkimAggrAdd contains the referenced dkim section
+    names with op=auto)."""
+    domains = []
+    for domainSecName, domainConfig in config['domain'].items():
+        if 'DEFAULT' == domainSecName:
+            continue
+        for e in domainConfig.get('dkimAggrAdd', []):
+            if e.get('content') == dkimSecName:
+                domains.append(domainSecName)
+                break
+    return domains
+
+
 def serviceAction(serviceName, action):
     try:
         return check_output(('sudo', 'systemctl', action, serviceName))

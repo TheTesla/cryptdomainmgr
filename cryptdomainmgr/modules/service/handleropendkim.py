@@ -18,24 +18,9 @@ import os
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.modules.common.cdmstatehelper import isReady
 from cryptdomainmgr.modules.common.cdmfilehelper import makeDir
-from cryptdomainmgr.modules.service.servicehelper import reloadService
+from cryptdomainmgr.modules.service.servicehelper import getDKIMDomains, reloadService
 
 defaultConfig = {'depends': 'dkim', 'dkim': 'auto', 'keytablefile': '/etc/opendkim/KeyTable', 'signingtablefile': '/etc/opendkim/SigningTable', 'reload': 'true'}
-
-
-def getDKIMDomains(config, dkimSecName):
-    """Domains whose dkim section references dkimSecName, resolved from
-    the domain sections (dkimAggrAdd contains the referenced dkim section
-    names with op=auto)."""
-    domains = []
-    for domainSecName, domainConfig in config['domain'].items():
-        if 'DEFAULT' == domainSecName:
-            continue
-        for e in domainConfig.get('dkimAggrAdd', []):
-            if e.get('content') == dkimSecName:
-                domains.append(domainSecName)
-                break
-    return domains
 
 
 def writeTable(filename, lines):

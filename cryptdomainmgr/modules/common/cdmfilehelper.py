@@ -9,6 +9,7 @@
 
 import os
 import shutil
+import tempfile
 
 def makeDir(dirname):
     os.makedirs(dirname, exist_ok=True)
@@ -29,3 +30,16 @@ def openPrivate(filename):
 def copyPrivate(src, dest):
     with open(src, 'rb') as srcFile, openPrivate(dest) as destFile:
         shutil.copyfileobj(srcFile, destFile)
+
+def replaceFile(src, dest, mode):
+    """Copy src to dest in one step. A link at dest is replaced, its target
+    is left unchanged."""
+    fd, tmpname = tempfile.mkstemp(dir=os.path.dirname(dest), prefix='.' + os.path.basename(dest))
+    try:
+        with open(src, 'rb') as srcFile, os.fdopen(fd, 'wb') as tmpFile:
+            shutil.copyfileobj(srcFile, tmpFile)
+        os.chmod(tmpname, mode)
+        os.replace(tmpname, dest)
+    except BaseException:
+        os.unlink(tmpname)
+        raise

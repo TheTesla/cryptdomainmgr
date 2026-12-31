@@ -3,7 +3,8 @@
 Automate all your cryptographic needs!
 
 * Automatic certificate renewal via ACME (LetsEncrypt or any ACMEv2 CA)
-* DKIM key rotation with rspamd or OpenDKIM
+* DKIM key rotation with rspamd, OpenDKIM or mailcow
+* Certificates for apache2, postfix, dovecot, traefik and [mailcow](handlers/services.md#mailcow)
 * Automatic DNS record updates (TLSA, DKIM, CAA, DMARC, SPF, A/AAAA, MX, SRV, ...)
 * Zero downtime: a **prepare → rollover → cleanup** phase model keeps old records valid while new ones propagate
 
