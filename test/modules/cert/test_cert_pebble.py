@@ -152,6 +152,9 @@ class TestCertPebble(unittest.TestCase):
                            ["cert=mycert", "tlsa.tcp.443=auto:3:1:1"], certSection))
         with self.subTest(subtestPrefix + ": check cert file is copied to destination"):
             self.assertTrue(os.path.isfile(os.path.join(dest, testdomain, certname)))
+        for keyFile in [os.path.join(os.path.dirname(certFile), "privkey.pem"), os.path.join(dest, testdomain, "privkey.pem")]:
+            with self.subTest(subtestPrefix + ": check private key is readable by the owner only", keyFile=keyFile):
+                self.assertEqual("0o600", oct(os.stat(keyFile).st_mode & 0o777))
 
         runCmd(self.cdmCmd(handler, "cleanup",
                            ["cert=mycert", "tlsa.tcp.443=auto:3:1:1"], certSection))

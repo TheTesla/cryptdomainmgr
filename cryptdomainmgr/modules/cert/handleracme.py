@@ -30,7 +30,7 @@ from cryptography.x509.oid import NameOID
 from acme import client, messages, challenges, crypto_util, errors
 from simpleloggerplus import simpleloggerplus as log
 from cryptdomainmgr.cdmstatehandler import StateHandler
-from cryptdomainmgr.modules.common.cdmfilehelper import makeDir
+from cryptdomainmgr.modules.common.cdmfilehelper import makeDir, openPrivate
 
 defaultConfig = {'keysize': 4096}
 
@@ -172,8 +172,9 @@ def prepare(certConfig, certState, statedir, domainList, domainAccessTable):
     for name, content in contents.items():
         stem, ext = os.path.splitext(name)
         timestampedName = '{}-{}{}'.format(stem, timestamp, ext)
-        with open(os.path.join(certdir, timestampedName), 'wb' if isinstance(content, bytes) else 'w') as f:
-            f.write(content)
+        timestampedPath = os.path.join(certdir, timestampedName)
+        with openPrivate(timestampedPath) if 'privkey.pem' == name else open(timestampedPath, 'wb') as f:
+            f.write(content if isinstance(content, bytes) else content.encode())
         linkPath = os.path.join(certdir, name)
         if os.path.islink(linkPath) or os.path.exists(linkPath):
             os.remove(linkPath)
