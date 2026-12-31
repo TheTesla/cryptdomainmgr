@@ -3,6 +3,8 @@ name: tests
 on:
   push:
   pull_request:
+  # called by the release workflow
+  workflow_call:
   # the live-staging job below only runs on manual dispatch and needs
   # the repository secret CDM_INWX_CREDS (content of test_inwxcreds.conf)
   workflow_dispatch:

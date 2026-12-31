@@ -26,7 +26,6 @@ jinja2 = "*"
 simpleloggerplus = "*"
 parse = "*"
 docker = "*"
-gitpython = "*"
 cryptography = "*"
 acme = "*"
 

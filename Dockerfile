@@ -1,19 +1,16 @@
-FROM ubuntu:20.04
+FROM python:3.12-slim
 
-RUN apt update && apt install -y python3 python3-pip
-
-RUN apt update && apt install -y libcurl4-openssl-dev libssl-dev curl
-
-COPY . /cryptdomainmgr
+# openssl: used by the dhparam handler
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /cryptdomainmgr
 
-RUN cd /cryptdomainmgr && pip3 install -r requirements.txt
+# copy only what is needed, the working directory may contain credentials
+COPY pyproject.toml README.md LICENSE entrypoint.sh ./
+COPY cryptdomainmgr ./cryptdomainmgr
 
-#VOLUME /etc/cryptdomainmgr
-
-RUN chmod +x /cryptdomainmgr/entrypoint.sh
+RUN pip install --no-cache-dir .
 
 ENTRYPOINT ["/bin/bash", "/cryptdomainmgr/entrypoint.sh"]
-
-

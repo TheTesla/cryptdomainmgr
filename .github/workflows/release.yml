@@ -1,17 +1,21 @@
 name: release
 
+# see docs/releasing.md
 on:
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
-  pypi:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: tests
     runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      # required for trusted publishing to PyPI (OIDC), no API token needed
-      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,13 +23,44 @@ jobs:
           python-version: "3.12"
       - name: Install poetry
         run: pipx install poetry
+      - name: Check that the tag matches the version in pyproject.toml
+        run: |
+          version="$(poetry version --short)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
       - name: Build sdist and wheel
         run: poetry build
+      - name: Check that the wheel is installable
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp && /tmp/venv/bin/python -m cryptdomainmgr --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      # required for trusted publishing to PyPI (OIDC), no API token needed
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
   docker:
+    needs: build
     runs-on: ubuntu-latest
+    environment: docker
     steps:
       - uses: actions/checkout@v4
       - name: Set up docker buildx
@@ -35,11 +70,32 @@ jobs:
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Derive the image tags from the git tag
+        # X.Y.Z and latest, pre-releases do not move latest
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: entroserv/cryptdomainmgr
+          tags: type=pep440,pattern={{version}}
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: |
-            entroserv/cryptdomainmgr:latest
-            entroserv/cryptdomainmgr:${{ github.ref_name }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  github-release:
+    needs: [pypi, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
