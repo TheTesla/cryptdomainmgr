@@ -71,13 +71,20 @@ The general rule: `=` replaces, `+=` only adds, `-=` only deletes.
 * Selectors do not tell the section. Sections with the same `keybasename` share their keys, see `getOutdatedSelectors()`.
 * Two keys can be created within the same second (`makeSelectorUnique()`), also in tests.
 
+## mailcow
+
+* The answer of the mailcow API to `add/dkim_import` contains the private key, `mailcow.conf` contains passwords. Log only what `getMessages()` returns.
+* Never repeat a request the API denied: mailcow bans the address after some failures.
+* The acme container of mailcow treats every LetsEncrypt certificate as its own one and replaces it, unless `SKIP_LETS_ENCRYPT=y` is set.
+* The tests imitate the API as of December 2026 (`data/web/inc/functions.dkim.inc.php`), they do not run mailcow.
+
 ## Before you claim something
 
 * Check all spellings (`auto`, explicit name, not configured) before describing "the behaviour". Several wrong statements about this project came from testing one of them and generalizing.
 * The order of sets changes between runs. Repeat order dependent experiments with different `PYTHONHASHSEED`.
 * Check that the step you want to observe really happened: an unchanged file after a failed run proves nothing.
 * Write the failing test first. The offline tests with `handler=mock` (`test/modules/domain/test_dkimcleanup.py`, `test/test_run.py`) are good templates.
-* State what was not tested: INWX, LetsEncrypt, rspamd, the docker image and the GitHub workflows can not be checked offline.
+* State what was not tested: INWX, LetsEncrypt, rspamd, mailcow, the docker image and the GitHub workflows can not be checked offline.
 
 ## Conventions
 

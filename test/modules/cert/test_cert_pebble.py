@@ -31,6 +31,11 @@ import socket
 import subprocess as sp
 import time
 
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+
+from cryptdomainmgr.cdmcore import ManagedDomain
+from test.modules.service.test_handlermailcow import MailcowTestCase
 from test.test_config import testdomain, testcertemail
 from test.modules.complextests.test_certtlsa import tlsaFromCertFile
 from cryptdomainmgr.modules.common.cdmprochelper import runCmd
@@ -204,3 +209,38 @@ class TestCertPebble(unittest.TestCase):
         for phase in ["prepare", "rollover", "cleanup"]:
             runCmd(self.cdmCmd("acme", phase, domains, ["[cert:mycert]", "destination=" + dest]))
         self.assertEqual({testdomain, "_wildcard." + testdomain}, set(os.listdir(dest)))
+
+    def testMailcowExample(self):
+        """All phases of exampleconf/example_mailcow.conf"""
+        mailcow = MailcowTestCase()
+        self.addCleanup(mailcow.doCleanups)
+        mailcow.setUp()
+        with open(os.path.join('exampleconf', 'example_mailcow.conf')) as f:
+            content = f.read()
+        for old, new in [('handler=dnsuptools/inwx', 'handler=mock\nmockstore=' + mockstore),
+                         ('mininterval=172800', 'mininterval=0'),
+                         ('/var/lib/cryptdomainmgr', tmpdir),
+                         ('/opt/mailcow-dockerized', mailcow.mailcowdir + '\napiurl=' + mailcow.apiurl),
+                         ('handler=acme', 'handler=acme\nwaitsec=1\nca={}/dir\ncaroot={}'.format(self.acmeURL, self.caFile))]:
+            self.assertIn(old, content)
+            content = content.replace(old, new)
+        for phase in ['update', 'prepare', 'rollover', 'cleanup']:
+            ManagedDomain().run([], phase, content)
+
+        with open(os.path.join(mailcow.ssldir, 'cert.pem')) as f:
+            chain = x509.load_pem_x509_certificates(f.read().encode())
+        with self.subTest("certificate with chain for all names of the server"):
+            self.assertLess(1, len(chain))
+            names = chain[0].extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+            self.assertEqual({'mail.example.org', 'autodiscover.example.org', 'autoconfig.example.org'}, set(names))
+        with self.subTest("key belongs to the certificate"), open(os.path.join(mailcow.ssldir, 'key.pem')) as f:
+            key = serialization.load_pem_private_key(f.read().encode(), None)
+            self.assertEqual(chain[0].public_key(), key.public_key())
+        with open(mockstore) as f:
+            dns = f.read()
+        with self.subTest("dkim key"):
+            self.assertEqual({'example.org'}, set(mailcow.server.keys))
+            self.assertIn(mailcow.server.keys['example.org'][0], dns)
+        with self.subTest("TLSA record of the certificate"):
+            self.assertIn(tlsaFromCertFile(os.path.join(mailcow.ssldir, 'cert.pem'), 3, 1, 1), dns)
+        mailcow.containers['postfix-mailcow'].restart.assert_called_once()
